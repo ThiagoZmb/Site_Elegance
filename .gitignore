@@ -3,3 +3,9 @@
 # Arquivos Blender com texturas incorporadas da Sala 360°
 /blender/biblioteca/**/*.blend
 /blender/sala-360.blend
+
+# Cópia local da biblioteca anterior ao redesenho dos coringas
+/blender/biblioteca-antiga/
+
+# Renders e arquivos intermediários dos coringas
+/blender/.coringas/
