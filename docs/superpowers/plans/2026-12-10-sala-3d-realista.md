@@ -95,7 +95,8 @@ assert.ok(json.nodes.some(n => n.name?.startsWith('led_')));
 assert.ok(json.extensionsUsed.includes('KHR_materials_unlit'));
 assert.ok(triangles <= 250000);
 // limites dos acessores POSITION, já com as transformações dos nós
-assert.ok(min[0] >= 2.1 && max[0] <= 8.45 && min[2] >= 5.1 && max[2] <= 10.1);
+// 1.75: folhagem e cortinas da coleção atual avançam para a varanda
+assert.ok(min[0] >= 1.75 && max[0] <= 8.45 && min[2] >= 5.1 && max[2] <= 10.1);
 ```
 
 - [ ] **Step 2: Rodar** `node --test tools/test/`. Esperado: FAIL por arquivo inexistente.

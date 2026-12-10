@@ -6,6 +6,7 @@ import {
 } from 'three';
 import { veneerCanvas, veneerUV, wardrobeContactCanvas } from '../dist/assets/showroom/roupeiro.mjs';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const scratch = new Vector3();
 const target = new Vector3();
@@ -35,6 +36,30 @@ function setPixels(image) {
   texture.generateMipmaps = false;
   texture.needsUpdate = true;
   return texture;
+}
+
+function disposeLivingRoom(model, materials = new Set()) {
+  const geometries = new Set();
+  const textures = new Set();
+  const images = new Set();
+  model.traverse(node => {
+    if (node.geometry) geometries.add(node.geometry);
+    if (node.material) {
+      for (const material of [].concat(node.material)) materials.add(material);
+    }
+  });
+  for (const material of materials) {
+    for (const value of Object.values(material)) {
+      if (value?.isTexture) textures.add(value);
+    }
+    material.dispose();
+  }
+  for (const texture of textures) {
+    images.add(texture.source.data);
+    texture.dispose();
+  }
+  for (const image of images) image?.close?.();
+  for (const geometry of geometries) geometry.dispose();
 }
 
 function createContactShadow(source) {
@@ -120,8 +145,10 @@ export function createShowroomRenderer(canvas, context, faces) {
     const kind = face.wardrobe && face.material === 'madeira' ? 'veneer' : surfaceKind(face);
     // The driver sorts the individual glass panes during the transmission pass.
     const finish = kind === 'aluminum' || kind === 'mirror' || kind === 'glass' || kind === 'veneer' ? face.hex : '';
-    const key = kind === 'glass' ? `glass-${index}` : `${face.group}-${kind}-${finish}`;
-    if (!batches.has(key)) batches.set(key, { kind, finish, group: face.group, wardrobe: face.wardrobe, corners: [] });
+    const key = kind === 'glass' ? `glass-${index}` : `${face.group}-${kind}-${finish}-${face.living}`;
+    if (!batches.has(key)) batches.set(key, {
+      kind, finish, group: face.group, wardrobe: face.wardrobe, living: face.living, corners: [],
+    });
     for (const corner of orderedCorners(face)) batches.get(key).corners.push({ face, index, corner });
   }
 
@@ -197,11 +224,68 @@ export function createShowroomRenderer(canvas, context, faces) {
   let layouts;
   let renderMode;
   let lastPose;
+  let livingRoom;
+  let livingRoomLoad;
+  let disposed = false;
+  const tallNodes = [];
+  const ledMaterials = new Map();
   let previousWidth = 0;
   let previousHeight = 0;
   let previousRatio = 0;
 
   return {
+    async loadLivingRoom(url) {
+      if (disposed || livingRoom) return;
+      livingRoomLoad ??= (async () => {
+        let model;
+        try {
+          ({ scene: model } = await new GLTFLoader().loadAsync(url));
+        } catch (error) {
+          if (!disposed) throw new Error(error?.message || `Falha ao carregar ${url}`, { cause: error });
+          return;
+        }
+        if (disposed) {
+          disposeLivingRoom(model);
+          return;
+        }
+
+        model.traverse(node => {
+          if (node.name.startsWith('alto_')) tallNodes.push(node);
+          if (!node.material) return;
+          let led = false;
+          for (let parent = node; parent; parent = parent.parent) {
+            if (parent.name.startsWith('led_')) {
+              led = true;
+              break;
+            }
+          }
+          const prepareMaterial = material => {
+            if (material.isMeshBasicMaterial) material.toneMapped = false;
+            if (!led) return material;
+            if (!ledMaterials.has(material)) {
+              const strip = material.clone();
+              const color = strip.isMeshBasicMaterial ? strip.color : strip.emissive;
+              if (!color) return material;
+              ledMaterials.set(material, { strip, color, fullColor: color.clone() });
+            }
+            return ledMaterials.get(material).strip;
+          };
+          node.material = Array.isArray(node.material)
+            ? node.material.map(prepareMaterial) : prepareMaterial(node.material);
+        });
+        scene.add(model);
+        livingRoom = model;
+        for (const { mesh, living } of meshes) {
+          if (living) mesh.visible = false;
+        }
+        renderMode = lastPose = undefined;
+      })();
+      try {
+        await livingRoomLoad;
+      } finally {
+        livingRoomLoad = undefined;
+      }
+    },
     setAtlas(atlas) {
       textures?.forEach(texture => texture.dispose());
       textures = [setPixels(atlas.exterior), setPixels(atlas.interior)];
@@ -242,14 +326,18 @@ export function createShowroomRenderer(canvas, context, faces) {
           }
         }
         shadow.visible = !inside;
-        for (const { mesh, group } of meshes) {
+        for (const { mesh, group, living } of meshes) {
           if (group === 1) mesh.scale.y = inside ? 1 : .34;
-          if (group === 7) mesh.visible = inside;
+          mesh.visible = !(living && livingRoom) && (group !== 7 || inside);
         }
+        for (const node of tallNodes) node.visible = inside;
       }
       const poseKey = poses.join(',');
       if (lastPose !== poseKey) {
         lastPose = poseKey;
+        for (const { color, fullColor } of ledMaterials.values()) {
+          color.copy(fullColor).multiplyScalar(emission(5));
+        }
         for (const {mesh,group,corners,kind,center} of meshes) {
           if (kind === 'strip') {
             const value = emission(group);
@@ -283,6 +371,15 @@ export function createShowroomRenderer(canvas, context, faces) {
       renderer.render(scene,camera);
     },
     dispose() {
+      if (disposed) return;
+      disposed = true;
+      if (livingRoom) {
+        scene.remove(livingRoom);
+        disposeLivingRoom(livingRoom, new Set(ledMaterials.keys()));
+        livingRoom = undefined;
+        tallNodes.length = 0;
+        ledMaterials.clear();
+      }
       for (const { mesh } of meshes) mesh.geometry.dispose();
       Object.values(materials).forEach(material => material.dispose());
       textures?.forEach(texture => texture.dispose());

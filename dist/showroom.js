@@ -22,6 +22,7 @@ const palette = {
 };
 
 const faces = [];
+const livingRoomItems = 191; // Objetos da coleção 01 · Sala, exportada primeiro.
 let floorFaces = 0;
 let atlas;
 let bindAtlas = () => {};
@@ -71,7 +72,7 @@ function color(hex, scale) {
 }
 function quad(a, b, c, d, hex, normal, group, pane = false) {
   const tint = color(hex, light(normal));
-  faces.push({ points: [a,b,c,d], tint, group, hex, normal, pane });
+  faces.push({ points: [a,b,c,d], tint, group, hex, normal, pane, living: false });
 }
 function box(x, y, z, w, h, d, hex, group = 0) {
   const X = x + w, Y = y + h, Z = z + d;
@@ -137,14 +138,16 @@ function makeApartment() {
     [1.28,.58,2.86,3.16],[10.31,.58,12.13,3.12],[13.23,1.19,13.8,3.32],
     [4.43,.17,6.07,.75],[6.54,.17,8.17,.75]
   );
-  for (const item of typeof apartmentFurniture === 'undefined' ? [] : apartmentFurniture) {
+  const furniture = typeof apartmentFurniture === 'undefined' ? [] : apartmentFurniture;
+  for (const [index, item] of furniture.entries()) {
     for (const [a,b,c,d,normal,override] of item.polygons) {
       const order = a === d ? [c,b,a,c] : [d,c,b,a];
       const points = order.map(index=>item.vertices[index]);
       const hex = override ?? item.color;
       const smoothNormals = order.map(index=>item.normals[index]);
       faces.push({points,tint:color(hex,light(normal)),group:item.group || (item.double ? 8 : 0),
-        hex,normal,pane:item.material === 'vidro',smoothNormals,material:item.material,wardrobe:item.wardrobe});
+        hex,normal,pane:item.material === 'vidro',smoothNormals,material:item.material,wardrobe:item.wardrobe,
+        living:index < livingRoomItems});
     }
   }
 }
@@ -651,7 +654,7 @@ async function enableThreeRenderer() {
     render();
   };
   try {
-    const { createShowroomRenderer } = await import('./assets/showroom/renderer.mjs?v=roupeiro');
+    const { createShowroomRenderer } = await import('./assets/showroom/renderer.mjs?v=sala-glb');
     engine = createShowroomRenderer(output, context, faces);
     output.addEventListener('webglcontextlost', restore, { once: true });
     canvas.before(output);
@@ -672,6 +675,9 @@ async function enableThreeRenderer() {
       }
     };
     render();
+    engine.loadLivingRoom?.('assets/showroom/sala.glb?v=1')
+      .then(() => render())
+      .catch(error => console.warn('Sala detalhada:', error.message));
   } catch (error) {
     console.warn('Renderização com aceleração gráfica:', error.message);
     restore();
