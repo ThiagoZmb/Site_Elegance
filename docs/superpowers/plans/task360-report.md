@@ -26,3 +26,24 @@ A composição, a sequência de materiais e o brilho dos LEDs seguem a referênc
 - Panorama equiretangular `dist/teste-360/sala.webp` com 6.144 × 3.072 e 1.686.772 bytes. Foto `dist/teste-360/sala-foto.webp` com 1.920 × 1.080 e 217.658 bytes. Conferi as dimensões no cabeçalho WebP e inspecionei os dois renders. A foto foi gravada após 3min22s e o panorama após 21min35s de execução total, ambos via HIP na Radeon integrada.
 - No Edge headless com SwiftShader e servidor HTTP restrito ao loopback, conferi os arquivos finais, a projeção WebGL, o hotspot sobre a Evidence, o arraste, o zoom pela roda e por pinça, a abertura em formato retrato e o acesso à foto. O Edge headless recusou a entrada em tela cheia e o visualizador mostrou a mensagem de indisponibilidade. O navegador de teste e o servidor foram encerrados.
 - O mesmo panorama mostra a manta, o sofá inteiro e o céu ao girar em direção à varanda. Os edifícios geométricos, as folhas angulares e o painel com veio mais contrastado são diferenças visíveis em relação à referência.
+
+## Rodada de texturas e materiais
+
+A referência visual desta rodada foi `dist/assets/visita/sala.webp`. A disposição, a iluminação, as câmeras principais e a geometria da cena foram preservadas. A rodada usou somente os arquivos locais.
+
+- Comparei visualmente os mapas de cor de `tex2`, as amostras PBR iluminadas em Cycles e os recortes da sala. O primeiro teste com Wood060 produziu poros fortes e um aspecto de madeira desgastada. Nos recortes com Wood027, o veio ficou mais fino e a madeira mais próxima do acabamento acetinado da referência. O painel usa UVs em metros com veio vertical e lâminas espelhadas em pares. A estante, as gavetas e os tampos usam o mesmo mapa, com o veio no sentido longitudinal.
+- O tecido Fabric062 usa mapas de cor, rugosidade e normais tangentes para a trama. Mantive o desenho das ilhas UV dos modelos têxteis e normalizei a densidade pela área física. O tapete combina Carpet016 com tranças, desvio irregular e relevo procedural. A primeira trança parecia uma série de ondas idênticas. O recorte revisto mostra fios cruzados e variação entre os cordões.
+- O piso usa a granulação mineral de Concrete034 com contraste reduzido e um esmalte acetinado. Como as juntas já vêm da geometria, Tiles107 repetiria as divisões dentro das placas. As paredes receberam Plaster001. Cerâmica e alumínio receberam variação de rugosidade e microrrelevo.
+- A cadeira usa poros e rugosidade procedurais para evitar a costura quadriculada de Leather034A. Uma máscara por componentes aplica o couro aos assentos e encostos e preserva o acabamento dos pés. A máscara inicial por altura cortava a cor no meio da cadeira.
+- Os quadros receberam impressões abstratas procedurais com grão no papel, bordas de tinta irregulares e camadas de pigmento. As folhas têm nervuras, variação de cor e translucidez. De perto, a silhueta facetada das folhas e as dobras do estofado ainda revelam os modelos existentes. As fibras da juta e o reboco também são mais regulares que os da foto.
+
+Para reproduzir esta rodada, execute o mesmo comando de Blender da seção Reprodução com a pasta `tex2` ao lado de `assets360`. O panorama agora usa 8.192 × 4.096 e limite de 6.000.000 de bytes. A versão móvel de 4.096 × 2.048 é derivada do mesmo render. A página usa a versão móvel quando o limite WebGL é menor que 8.192 ou quando a versão maior falha ao carregar. No Windows, `-- --only texturas` renderiza 12 recortes de 600 × 400 em `%TEMP%/elegance-sala-360/texturas` e monta a prancha WebP com legendas em português. `-- --only prancha` remonta a prancha a partir dos recortes já renderizados.
+
+| Arquivo em `dist/teste-360` | Dimensões | Bytes |
+| --- | ---: | ---: |
+| `sala.webp` | 8.192 × 4.096 | 2.394.246 |
+| `sala-4096.webp` | 4.096 × 2.048 | 677.854 |
+| `sala-foto.webp` | 1.920 × 1.080 | 188.402 |
+| `texturas.webp` | 2.496 × 1.520 | 343.388 |
+
+Conferi o cabeçalho e a aparência dos renders finais. O panorama levou cerca de 31 minutos em Cycles via HIP. No Edge headless com SwiftShader e arquivos locais, confirmei o carregamento WebGL a 8.192 px, a seleção de 4.096 px com limite simulado em retrato e a recuperação após simular falha do arquivo de 8.192 px. Os testes de lógica também cobriram o redimensionamento para um limite de 2.048 px. A validação móvel foi por simulação em navegador desktop.

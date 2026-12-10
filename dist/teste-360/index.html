@@ -21,6 +21,11 @@ button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #ffc
 #marker{position:absolute;transform:translate(-50%,-50%);border-radius:50%;width:38px;height:38px;padding:0;border:2px solid #ffe4b8;font-size:21px;box-shadow:0 2px 10px #0009}
 #label{position:absolute;transform:translate(-50%,calc(-100% - 26px));white-space:nowrap;background:#201913f5;border:1px solid #ecc89b;border-radius:6px;padding:8px 12px;pointer-events:none}
 #status{position:absolute;inset:50% 16px auto;text-align:center;pointer-events:none}
+@media (max-width:600px){
+  footer{flex-direction:column;align-items:flex-start}
+  footer p{max-width:none}
+  nav{justify-content:flex-start}
+}
 </style>
 <main id="tour">
   <canvas tabindex="0" aria-label="Panorama da sala. Use as setas para girar e mais ou menos para alterar o zoom."></canvas>
@@ -32,6 +37,7 @@ button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #ffc
     <p>Arraste para olhar. Use a roda do mouse ou a pinça para aproximar.</p>
     <nav aria-label="Visualização">
       <a href="sala-foto.webp">Ver foto</a>
+      <a href="texturas.webp">Ver texturas</a>
       <button id="fullscreen" type="button">Tela cheia</button>
     </nav>
   </footer>
@@ -96,34 +102,38 @@ function start() {
   for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, axis, gl.CLAMP_TO_EDGE);
   for (const filter of [gl.TEXTURE_MAG_FILTER, gl.TEXTURE_MIN_FILTER]) gl.texParameteri(gl.TEXTURE_2D, filter, gl.LINEAR);
 
-  const image = new Image();
-  image.onload = () => {
-    let texture = image;
-    const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-    if (image.width > limit) {
-      texture = document.createElement('canvas');
-      texture.width = limit;
-      texture.height = Math.round(image.height * limit / image.width);
-      texture.getContext('2d').drawImage(image, 0, 0, texture.width, texture.height);
-    }
-    try {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, texture);
-    } catch {
-      status.textContent = location.protocol === 'file:'
+  const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  function loadPanorama(compact) {
+    const image = new Image();
+    const failed = () => {
+      if (!compact) loadPanorama(true);
+      else status.textContent = location.protocol === 'file:'
         ? 'Abra esta página em um servidor local para visualizar a sala.'
         : 'Não foi possível abrir a imagem 360° neste navegador.';
-      return;
-    }
-    if (gl.getError() !== gl.NO_ERROR) {
-      status.textContent = 'Não foi possível abrir a imagem 360° neste navegador.';
-      return;
-    }
-    ready = true;
-    status.hidden = true;
-    draw();
-  };
-  image.onerror = () => { status.textContent = 'Não foi possível carregar a imagem 360°.'; };
-  image.src = 'sala.webp';
+    };
+    image.onload = () => {
+      try {
+        let texture = image;
+        if (image.width > limit) {
+          texture = document.createElement('canvas');
+          texture.width = limit;
+          texture.height = Math.round(image.height * limit / image.width);
+          texture.getContext('2d').drawImage(image, 0, 0, texture.width, texture.height);
+        }
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, texture);
+        if (gl.getError() !== gl.NO_ERROR) throw Error('Falha ao carregar a textura.');
+      } catch {
+        failed();
+        return;
+      }
+      ready = true;
+      status.hidden = true;
+      draw();
+    };
+    image.onerror = failed;
+    image.src = compact ? 'sala-4096.webp' : 'sala.webp';
+  }
+  loadPanorama(limit < 8192);
 
   function draw() {
     if (!ready) return;
