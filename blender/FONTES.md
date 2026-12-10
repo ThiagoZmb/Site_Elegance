@@ -8,4 +8,13 @@
 | Luz e mapas de cor | Luminárias, aberturas, céu e ambiente de referência procedurais. Bake local no Cycles e compressão WebP pelo exportador do Blender |
 | Referência visual | `dist/assets/visita/sala.webp`, usada para comparação visual |
 
-Todos os componentes exportados foram produzidos no Blender com os arquivos deste repositório.
+As texturas fotográficas de detalhe usam os mapas Color dos pacotes 2K-JPG da ambientCG, sob licença CC0 1.0, convertidos localmente em WebP.
+
+| Superfície | Fonte |
+| --- | --- |
+| Piso de madeira | [WoodFloor051](https://ambientcg.com/view?id=WoodFloor051) |
+| Móveis de madeira | [Wood049](https://ambientcg.com/view?id=Wood049) |
+| Pedra e bancadas | [Marble012](https://ambientcg.com/view?id=Marble012) |
+| Tecidos, cortinas e tapetes | [Fabric030](https://ambientcg.com/view?id=Fabric030) |
+| Piso cerâmico | [Tiles074](https://ambientcg.com/view?id=Tiles074) |
+| Paredes rebocadas | [PaintedPlaster017](https://ambientcg.com/view?id=PaintedPlaster017) |

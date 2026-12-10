@@ -31,6 +31,14 @@ test('o GLB da sala respeita o contrato do showroom', t => {
     image => image.mimeType === 'image/webp' && Number.isInteger(image.bufferView),
   ));
   assert.ok(json.nodes.some(node => node.mesh !== undefined && node.name?.startsWith('alto_')));
+  for (const name of ['alto_Pendentes', 'alto_Difusores quentes']) {
+    assert.ok(json.nodes.some(node => node.mesh !== undefined && node.name === name));
+  }
+  const curtains = json.nodes.find(node => node.name === 'Cortinas');
+  assert.ok(curtains?.mesh !== undefined);
+  for (const primitive of json.meshes[curtains.mesh].primitives) {
+    assert.match(json.materials[primitive.material].name, /^luz-\d+_fabric$/);
+  }
 
   const ledNodes = json.nodes.filter(node => node.mesh !== undefined && node.name?.startsWith('led_'));
   assert.ok(ledNodes.length > 0);

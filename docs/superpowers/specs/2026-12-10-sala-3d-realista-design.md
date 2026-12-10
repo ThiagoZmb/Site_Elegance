@@ -72,6 +72,15 @@ Capturas de tela antes e depois, nas duas vistas, e o dono testando no navegador
 Plano aprovado. Sem fotos ou medidas reais enviadas: a "Vista decorada" é a referência, inclusive
 para a Estante Evidence.
 
+## Acréscimo: alta resolução de perto (pedido do dono em 10/12/2026)
+- Ao ver a cozinha de perto no modo "Caminhar", o dono achou as texturas muito ruins e pediu alta resolução.
+- Escopo ampliado: nitidez de perto no apartamento inteiro (piso, paredes, bancadas, armários,
+  estofados), além da sala nova.
+- Como (decisão do assistente): texturas fotográficas CC0 que se repetem em escala real, projetadas
+  em coordenadas do mundo, combinadas com a iluminação já pré-calculada (sem refazer os atlas).
+- Limite de download passa de 8 MB para 20 MB no total (decisão do assistente), com as texturas
+  carregando depois da cena básica.
+
 ## A critério de quem constrói
 Objetos decorativos exatos, resolução de cada textura dentro do limite, método de compressão,
 organização dos scripts.

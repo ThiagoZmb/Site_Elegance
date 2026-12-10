@@ -654,7 +654,7 @@ async function enableThreeRenderer() {
     render();
   };
   try {
-    const { createShowroomRenderer } = await import('./assets/showroom/renderer.mjs?v=sala-glb');
+    const { createShowroomRenderer } = await import('./assets/showroom/renderer.mjs?v=texturas');
     engine = createShowroomRenderer(output, context, faces);
     output.addEventListener('webglcontextlost', restore, { once: true });
     canvas.before(output);
@@ -675,7 +675,10 @@ async function enableThreeRenderer() {
       }
     };
     render();
-    engine.loadLivingRoom?.('assets/showroom/sala.glb?v=1')
+    engine.loadDetails()
+      .then(() => render())
+      .catch(error => console.warn('Detalhes do showroom:', error.message));
+    engine.loadLivingRoom?.('assets/showroom/sala.glb?v=texturas')
       .then(() => render())
       .catch(error => console.warn('Sala detalhada:', error.message));
   } catch (error) {

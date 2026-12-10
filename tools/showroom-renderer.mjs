@@ -1,12 +1,13 @@
 import {
   ACESFilmicToneMapping, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide,
-  LinearFilter, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, OrthographicCamera,
+  LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, OrthographicCamera,
   PerspectiveCamera, PMREMGenerator, Scene, SRGBColorSpace, Texture, Vector3, WebGLRenderer,
   PlaneGeometry, DirectionalLight, HemisphereLight, RepeatWrapping, PCFShadowMap,
 } from 'three';
 import { veneerCanvas, veneerUV, wardrobeContactCanvas } from '../dist/assets/showroom/roupeiro.mjs';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { applyDetail, classifyFaceDetail, isFloorLine, loadDetailTextures } from './showroom-detail.mjs';
 
 const scratch = new Vector3();
 const target = new Vector3();
@@ -94,6 +95,7 @@ export function createShowroomRenderer(canvas, context, faces) {
   renderer.toneMappingExposure = 1.02;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
+  const anisotropy = renderer.capabilities.getMaxAnisotropy();
 
   const scene = new Scene();
   scene.background = new Color('#c4b7a5');
@@ -118,7 +120,7 @@ export function createShowroomRenderer(canvas, context, faces) {
   const wood = new CanvasTexture(veneerCanvas());
   wood.colorSpace = SRGBColorSpace;
   wood.wrapS = wood.wrapT = RepeatWrapping;
-  wood.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+  wood.anisotropy = anisotropy;
   const roomFill = new HemisphereLight('#edf5ff', '#806956', .65);
   scene.add(roomFill);
   const sun = new DirectionalLight('#fff0dd', 1.45);
@@ -143,11 +145,13 @@ export function createShowroomRenderer(canvas, context, faces) {
   const batches = new Map();
   for (const [index, face] of faces.entries()) {
     const kind = face.wardrobe && face.material === 'madeira' ? 'veneer' : surfaceKind(face);
+    const detail = kind === 'baked' ? classifyFaceDetail(face) : null;
+    const floorLine = isFloorLine(face);
     // The driver sorts the individual glass panes during the transmission pass.
     const finish = kind === 'aluminum' || kind === 'mirror' || kind === 'glass' || kind === 'veneer' ? face.hex : '';
-    const key = kind === 'glass' ? `glass-${index}` : `${face.group}-${kind}-${finish}-${face.living}`;
+    const key = kind === 'glass' ? `glass-${index}` : `${face.group}-${kind}-${finish}-${face.living}-${detail}-${floorLine}`;
     if (!batches.has(key)) batches.set(key, {
-      kind, finish, group: face.group, wardrobe: face.wardrobe, living: face.living, corners: [],
+      kind, finish, detail, floorLine, group: face.group, wardrobe: face.wardrobe, living: face.living, corners: [],
     });
     for (const corner of orderedCorners(face)) batches.get(key).corners.push({ face, index, corner });
   }
@@ -156,8 +160,8 @@ export function createShowroomRenderer(canvas, context, faces) {
   const textured = [];
   const materials = {};
   const materialFor = (patch) => {
-    const { kind, group, finish, wardrobe } = patch;
-    const key = `${kind}-${kind === 'strip' ? group : 0}-${finish}-${wardrobe && kind === 'glass' ? 'roupeiro' : ''}`;
+    const { kind, group, finish, wardrobe, detail } = patch;
+    const key = `${kind}-${kind === 'strip' ? group : 0}-${finish}-${wardrobe && kind === 'glass' ? 'roupeiro' : ''}-${detail}`;
     if (materials[key]) return materials[key];
     if (kind === 'glass') {
       const clear = finish === '#aebcb6';
@@ -206,6 +210,7 @@ export function createShowroomRenderer(canvas, context, faces) {
     geometry.setAttribute('normal',new BufferAttribute(normals,3));
     geometry.setAttribute('color',new BufferAttribute(colors,3));
     geometry.setAttribute('uv',new BufferAttribute(uvs,2));
+    if (patch.detail) geometry.setAttribute('atlasBounds', new BufferAttribute(new Float32Array(corners.length * 4), 4));
     const mesh = new Mesh(geometry,materialFor(patch));
     mesh.castShadow = mesh.receiveShadow = patch.kind === 'veneer';
     if (group >= 2 && group <= 4) mesh.frustumCulled = false;
@@ -226,14 +231,37 @@ export function createShowroomRenderer(canvas, context, faces) {
   let lastPose;
   let livingRoom;
   let livingRoomLoad;
+  let detailTextures;
+  let detailLoad;
   let disposed = false;
   const tallNodes = [];
   const ledMaterials = new Map();
+  const livingDetailMaterials = new Map();
   let previousWidth = 0;
   let previousHeight = 0;
   let previousRatio = 0;
 
   return {
+    async loadDetails() {
+      if (disposed || detailTextures) return;
+      detailLoad ??= loadDetailTextures(anisotropy);
+      try {
+        const loaded = await detailLoad;
+        if (detailTextures === loaded) return;
+        if (disposed) {
+          for (const texture of loaded.values()) texture.dispose();
+          return;
+        }
+        detailTextures = loaded;
+        for (const { mesh, detail } of meshes) {
+          if (detail) applyDetail(mesh.material, detail, loaded.get(detail), true);
+        }
+        for (const [material, kind] of livingDetailMaterials) applyDetail(material, kind, loaded.get(kind));
+        renderMode = undefined;
+      } finally {
+        detailLoad = undefined;
+      }
+    },
     async loadLivingRoom(url) {
       if (disposed || livingRoom) return;
       livingRoomLoad ??= (async () => {
@@ -261,6 +289,17 @@ export function createShowroomRenderer(canvas, context, faces) {
           }
           const prepareMaterial = material => {
             if (material.isMeshBasicMaterial) material.toneMapped = false;
+            if (material.map && !material.map.isCompressedTexture) {
+              material.map.generateMipmaps = true;
+              material.map.minFilter = LinearMipmapLinearFilter;
+              material.map.anisotropy = anisotropy;
+              material.map.needsUpdate = true;
+            }
+            const detail = /^luz-\d+_(wood|fabric|stone)$/.exec(material.name)?.[1];
+            if (detail && !livingDetailMaterials.has(material)) {
+              livingDetailMaterials.set(material, detail);
+              if (detailTextures) applyDetail(material, detail, detailTextures.get(detail));
+            }
             if (!led) return material;
             if (!ledMaterials.has(material)) {
               const strip = material.clone();
@@ -316,19 +355,23 @@ export function createShowroomRenderer(canvas, context, faces) {
           for (const { kind, mesh, corners } of meshes) {
             if (kind !== 'baked') continue;
             const uv = mesh.geometry.getAttribute('uv');
+            const bounds = mesh.geometry.getAttribute('atlasBounds');
             corners.forEach(({ index, corner }, i) => {
               const [x, y, w, h] = layout.faces[index];
               uv.setXY(i,
                 (x + (corner === 1 || corner === 2 ? w : 0)) / layout.size,
                 1 - (y + (corner >= 2 ? h : 0)) / layout.size);
+              bounds?.setXYZW(i, (x + w / 2) / layout.size, 1 - (y + h / 2) / layout.size,
+                w / 2 / layout.size, h / 2 / layout.size);
             });
             uv.needsUpdate = true;
+            if (bounds) bounds.needsUpdate = true;
           }
         }
         shadow.visible = !inside;
-        for (const { mesh, group, living } of meshes) {
+        for (const { mesh, group, living, floorLine } of meshes) {
           if (group === 1) mesh.scale.y = inside ? 1 : .34;
-          mesh.visible = !(living && livingRoom) && (group !== 7 || inside);
+          mesh.visible = !(living && livingRoom) && (group !== 7 || inside) && !(floorLine && detailTextures);
         }
         for (const node of tallNodes) node.visible = inside;
       }
@@ -383,6 +426,7 @@ export function createShowroomRenderer(canvas, context, faces) {
       for (const { mesh } of meshes) mesh.geometry.dispose();
       Object.values(materials).forEach(material => material.dispose());
       textures?.forEach(texture => texture.dispose());
+      detailTextures?.forEach(texture => texture.dispose());
       environment.dispose();
       wardrobeEnvironment.dispose();
       wood.dispose();

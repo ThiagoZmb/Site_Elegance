@@ -213,8 +213,14 @@ for obj in original:
         bpy.data.objects.remove(obj, do_unlink=True)
         continue
     group = obj.get("grupo_showroom", 0)
-    if group == 7:
+    if group == 7 or obj.name.startswith("Sala · pendente"):
         obj.name = "alto_" + obj.name
+    if obj.name.startswith("Sala · cortina"):
+        obj.data.materials.clear()
+        curtain = material("#ddd0b9", "tecido")
+        curtain = curtain.copy()
+        curtain.name = "Cortina"
+        obj.data.materials.append(curtain)
     if group == 5:
         obj.name = "led_" + obj.name
     if obj.name.startswith(("Estante · prateleira", "Mesa de centro", "Sala · aparador", "Aparador · frente")):
@@ -269,9 +275,9 @@ vessel("Evidence · cuia de madeira",4.82,5.84,1.249,.134,.083,oak,
        rings=[(0,.03),(0,.40),(.18,.61),(.63,.9),(1,1),(1,.94),(.52,.76),(.15,.34),(.15,.02)])
 brass = material("#a97e51","metal")
 for x,y,z,r in ((4.72,2.07,7.47,.215),(5.24,2.19,7.74,.163)):
-    vessel("Pendente · disco de bronze",x,z,y-.078,r,.100,brass,
+    vessel("alto_Pendente · disco de bronze",x,z,y-.078,r,.100,brass,
            rings=[(0,.94),(.06,.995),(.13,1),(.67,1),(.81,.97),(.99,.36),(1,.04)])
-    vessel("Pendente · difusor",x,z,y-.079,r*.94,.005,material("#f7d69d","cerâmica"),
+    vessel("alto_Pendente · difusor",x,z,y-.079,r*.94,.005,material("#f7d69d","cerâmica"),
            rings=[(0,.003),(0,.89),(.15,.99),(1,1)])
 hanging_plant(3.51,1.759,5.81,1)
 hanging_plant(4.91,.739,5.83,.70)
@@ -489,7 +495,7 @@ def smooth_lightmap(image):
     image.pixels.foreach_set(pixels.ravel())
     image.update()
 
-def bake(obj, size, directory, name):
+def bake(obj, size, directory, name, curtain=False, smooth=True):
     unwrap(obj,size)
     img = bpy.data.images.new(name,width=size,height=size,alpha=False,float_buffer=True)
     targets = {}
@@ -508,8 +514,17 @@ def bake(obj, size, directory, name):
     bake_settings.margin = 5
     print(f"Baking {name} ({size} px)", flush=True)
     bpy.ops.object.bake(type='DIFFUSE')
-    if name != "luz-3":
+    if smooth:
         smooth_lightmap(img)
+    if curtain:
+        pixels = np.empty((size, size, 4), dtype=np.float32)
+        img.pixels.foreach_get(pixels.ravel())
+        # Diffuse transmission supplies a warm ambient floor in the folds.
+        ambient = np.array([.17, .145, .11], dtype=np.float32)
+        rgb = pixels[:, :, :3]
+        rgb[:] = np.sqrt(rgb ** 2 + ambient ** 2)
+        img.pixels.foreach_set(pixels.ravel())
+        img.update()
     path = directory / (name + ".png")
     img.save_render(str(path),scene=scene)
     for mat, node in targets.items():
@@ -517,7 +532,25 @@ def bake(obj, size, directory, name):
     bpy.data.images.remove(img)
     encoded = bpy.data.images.load(str(path))
     encoded.pack()
-    return unlit(name,encoded)
+    return encoded
+
+
+def assign_baked(obj, name, image):
+    categories = {"madeira": "wood", "tecido": "fabric", "tapete": "fabric",
+                  "pedra": "stone", "cortina": "fabric"}
+    by_category = {}
+    indices = []
+    for source in obj.data.materials:
+        kind = source.name.lower().split()[0].partition(".")[0]
+        category = categories.get(kind, "plain")
+        if category not in by_category:
+            by_category[category] = len(by_category)
+        indices.append(by_category[category])
+    polygon_indices = [indices[face.material_index] for face in obj.data.polygons]
+    obj.data.materials.clear()
+    for category in by_category:
+        obj.data.materials.append(unlit(f"{name}_{category}", image))
+    obj.data.polygons.foreach_set("material_index", polygon_indices)
 
 
 bpy.context.preferences.filepaths.save_version = 0
@@ -525,8 +558,9 @@ scene.camera = walk
 scene.cycles.samples = 48
 bpy.ops.wm.save_as_mainfile(filepath=str(blend_path))
 
-groups = {"Estante e objetos": [], "Estofados e cortinas": [], "Tapete": [], "alto_Painéis e quadro": []}
+groups = {"Estante e objetos": [], "Estofados": [], "Tapete": [], "alto_Painéis e quadro": [], "Cortinas": []}
 metal = []
+pendant_metal = []
 glass = []
 led = []
 bulbs = []
@@ -535,15 +569,17 @@ for obj in list(furniture.objects):
     if obj.name.startswith("led_"):
         led.append(obj)
     elif kinds and all(name.startswith(("metal", "espelho")) for name in kinds):
-        metal.append(obj)
+        (pendant_metal if obj.name.startswith("alto_") else metal).append(obj)
     elif kinds and all(name.startswith("vidro") for name in kinds):
         glass.append(obj)
     elif obj.name.endswith("difusor"):
         bulbs.append(obj)
     elif obj.name.startswith("alto_"):
         groups["alto_Painéis e quadro"].append(obj)
-    elif obj.name.startswith(("Sofá","Manta","Almofada","Sala · cortina","Sala · pendente")):
-        groups["Estofados e cortinas"].append(obj)
+    elif obj.name.startswith("Sala · cortina"):
+        groups["Cortinas"].append(obj)
+    elif obj.name.startswith(("Sofá","Manta","Almofada")):
+        groups["Estofados"].append(obj)
     elif obj.name.startswith(("Sala · tapete","Tapete")):
         groups["Tapete"].append(obj)
     else:
@@ -552,17 +588,20 @@ for obj in list(furniture.objects):
 with TemporaryDirectory(prefix="sala-") as temp:
     folder = Path(temp)
     batches = [(merge(name, members), size) for (name,members),size in
-               zip(groups.items(), (2048,2048,2048,1536))]
+               zip(groups.items(), (2048,2048,2048,1536,1024))]
     # Keep the physical materials on all batches until all interactions have been baked.
-    baked_materials = [bake(obj,size,folder,f"luz-{i+1}") for i,(obj,size) in enumerate(batches)]
-    for (obj,_), mat in zip(batches,baked_materials):
-        assign(obj,mat)
+    lightmaps = [bake(obj, size, folder, f"luz-{i+1}", obj.name == "Cortinas", obj.name != "Tapete")
+                 for i, (obj, size) in enumerate(batches)]
+    for i, ((obj, _), image) in enumerate(zip(batches, lightmaps)):
+        assign_baked(obj, f"luz-{i+1}", image)
     if metal:
         merge("Alumínio e ferragens",metal)
+    if pendant_metal:
+        merge("alto_Pendentes", pendant_metal)
     if glass:
         merge("Vidro",glass)
     for name, members, tint in (
-        ("led_Evidence",led,(1,.79,.48)),("Difusores quentes",bulbs,(1,.85,.59))
+        ("led_Evidence",led,(1,.79,.48)),("alto_Difusores quentes",bulbs,(1,.85,.59))
     ):
         if members:
             assign(merge(name,members),unlit(name,color=tint))
@@ -571,6 +610,8 @@ with TemporaryDirectory(prefix="sala-") as temp:
     bpy.ops.export_scene.gltf(filepath=str(glb_path), export_format='GLB', use_selection=True,
                              export_yup=True, export_image_format='WEBP', export_image_quality=87,
                              export_image_webp_fallback=False, export_animations=False)
+    if "--export-only" in args:
+        sys.exit(0)
     # Re-import the delivered payload so the previews use its actual WebP texels.
     for obj in list(furniture.objects):
         bpy.data.objects.remove(obj,do_unlink=True)
