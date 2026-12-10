@@ -1,1 +1,5 @@
 /tools/node_modules/
+
+# Arquivos Blender com texturas incorporadas da Sala 360°
+/blender/biblioteca/**/*.blend
+/blender/sala-360.blend

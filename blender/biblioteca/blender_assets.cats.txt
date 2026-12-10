@@ -1,0 +1,8 @@
+VERSION 1
+
+f4f0a30f-03db-51ae-92ec-384386cbd8aa:Móveis:Móveis
+84f3a8d2-3182-5fef-9c63-81741f44bc50:Decoração:Decoração
+f411e106-5a34-5b63-b1af-b790844c0488:Iluminação:Iluminação
+2abaf0bd-c77c-5f70-a9ec-74475001ef82:Arquitetura:Arquitetura
+80510771-264c-5fc7-aff4-117ea6ce22b8:Produtos Elegance:Produtos Elegance
+0b0f5961-210c-50c6-8670-b0ce53d22696:Materiais:Materiais
