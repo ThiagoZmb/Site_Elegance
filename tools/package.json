@@ -1,0 +1,13 @@
+{
+  "name": "elegance-showroom-renderer",
+  "private": true,
+  "scripts": {
+    "build:renderer": "esbuild showroom-renderer.mjs --bundle --minify --format=esm --legal-comments=linked --outfile=../dist/assets/showroom/renderer.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

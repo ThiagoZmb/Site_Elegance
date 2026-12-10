@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Explore os catálogos de portas de alumínio da Elegance e compare os sistemas de giro, correr e basculante.">
+<title>Catálogos de portas | Elegance Alumínio</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="catalogos.css">
+<script defer src="linhas-portas.js"></script>
+<script defer src="catalogos.js"></script>
+</head>
+<body class="catalog-page">
+<a class="skip" href="#catalogo">Pular para o catálogo</a>
+<header class="header"><div class="shell bar">
+<a class="brand" href="index.html" aria-label="Elegance Alumínio, início"><svg viewBox="0 0 41 41" fill="none" aria-hidden="true"><path d="M2 2h37v37H2zM11 11h19M11 20h15M11 29h19M11 11v18" stroke="currentColor" stroke-width="2"/></svg><b>Elegance<small>ALUMÍNIO</small></b></a>
+<nav aria-label="Menu principal"><a href="index.html">Início</a><a href="showroom.html">Showroom</a><a href="index.html#contato">Contato</a></nav>
+</div></header>
+<main class="shell catalog" id="catalogo">
+  <div class="catalog-intro"><div><p class="kicker">ELEGANCE ALUMÍNIO</p><h1>Catálogos de portas</h1></div><p>Compare os tipos de abertura e veja como cada porta funciona no mobiliário.</p></div>
+  <nav class="catalog-types" aria-label="Catálogos por tipo de abertura">
+    <a href="#giro" data-line="giro" aria-current="true">Giro</a>
+    <a href="#correr" data-line="correr">Correr</a>
+    <a href="#basculante" data-line="basculante">Basculante</a>
+  </nav>
+  <div class="catalog-layout">
+    <figure class="catalog-figure">
+      <img id="catalog-photo" src="assets/visita/cozinha-uso.webp" alt="Cristaleira com porta de giro em alumínio e vidro parcialmente aberta" width="1672" height="941">
+      <figcaption><span id="catalog-caption">Porta de giro aplicada em uma cristaleira.</span>
+        <div role="group" aria-label="Posição da porta" class="catalog-controls"><button id="closed" type="button" aria-pressed="false">Fechada</button><button id="open" type="button" aria-pressed="true">Aberta</button></div>
+      </figcaption>
+    </figure>
+    <section class="catalog-detail" aria-labelledby="catalog-title" aria-live="polite">
+      <h2 id="catalog-title">Portas de giro</h2>
+      <p id="catalog-description">Abrem para fora do móvel e dão acesso direto ao interior.</p>
+      <dl><dt>Onde aplicar</dt><dd id="catalog-applications">Cristaleiras, vitrines e armários.</dd>
+      <dt>O que prever no projeto</dt><dd id="catalog-clearance">Considere a área de abertura à frente do móvel.</dd></dl>
+      <a class="action" id="catalog-tour" href="showroom.html?vista=decorada&amp;ambiente=cozinha">Experimentar no showroom</a>
+    </section>
+  </div>
+  <p class="catalog-note">Imagens ilustrativas de aplicação em móveis planejados.</p>
+</main>
+</body>
+</html>

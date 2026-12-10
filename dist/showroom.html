@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Explore um apartamento 3D e veja como aplicar os produtos da Elegance Alumínio em móveis planejados.">
+<title>Showroom 3D | Elegance Alumínio</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="showroom.css">
+<link rel="stylesheet" href="visita.css">
+<script defer src="produtos-tour.js"></script>
+<script defer src="objetos-visita.js"></script>
+<script defer src="visita.js"></script>
+<script defer src="assets/showroom/mobiliario.js?v=roupeiro"></script>
+<script defer src="showroom.js?v=roupeiro"></script>
+</head>
+<body class="showroom">
+<header class="tour-header"><a class="brand" href="index.html" aria-label="Elegance Alumínio, início"><svg viewBox="0 0 41 41" fill="none" aria-hidden="true"><path d="M2 2h37v37H2zM11 11h19M11 20h15M11 29h19M11 11v18" stroke="currentColor" stroke-width="2"/></svg><b>Elegance<small>ALUMÍNIO</small></b></a><div class="tour-header-links"><a class="tour-home" href="index.html">Voltar ao site</a></div></header>
+<main class="tour">
+  <div class="tour-intro">
+    <div><p class="kicker">SHOWROOM INTERATIVO</p><h1>Apartamento Elegance</h1></div>
+    <p>Gire a planta para conhecer os ambientes e caminhe pelo apartamento para experimentar os produtos.</p>
+  </div>
+  <div class="viewer-toolbar">
+    <div class="modes" role="group" aria-label="Modo de visualização">
+      <button type="button" id="overview" aria-pressed="true" aria-controls="model-view">Vista geral</button>
+      <button type="button" id="walk" aria-pressed="false" aria-controls="model-view">Caminhar</button>
+      <button type="button" id="decorated" aria-pressed="false" aria-controls="decorated-view">Vista decorada</button>
+    </div>
+    <button type="button" id="reset">Recentrar 3D</button>
+  </div>
+  <div class="tour-layout" id="model-view">
+    <section class="viewer" aria-label="Apartamento 3D">
+      <div class="stage" id="stage">
+        <canvas id="scene" tabindex="0" aria-label="Apartamento 3D. Use os controles de câmera ou selecione um ambiente."></canvas>
+        <div id="markers" class="markers"></div>
+        <figure id="fallback" class="fallback" hidden><img src="assets/planta-referencia.webp" alt="Planta ilustrativa do apartamento, com quartos e banheiros ao fundo e varanda, sala, cozinha e lavanderia à frente."></figure>
+        <span id="location" class="location">Planta 3D</span>
+        <p id="model-loading" class="model-loading" role="status" hidden>Carregando materiais 3D…</p>
+        <button type="button" id="room-portal" class="room-portal" hidden>Entrar na vista decorada</button>
+        <div class="camera-controls" id="camera-controls" role="group" aria-label="Controles da câmera">
+          <button type="button" data-camera="left" aria-label="Girar à esquerda" title="Girar à esquerda">↶</button>
+          <button type="button" data-camera="right" aria-label="Girar à direita" title="Girar à direita">↷</button>
+          <button type="button" data-camera="near" id="near" aria-label="Aproximar" title="Aproximar">+</button>
+          <button type="button" data-camera="far" id="far" aria-label="Afastar" title="Afastar">−</button>
+          <button type="button" id="fullscreen-model" aria-label="Tela cheia no 3D" title="Tela cheia no 3D" hidden>⛶</button>
+        </div>
+      </div>
+      <p class="viewer-help" id="help">Arraste para girar. Selecione um ponto para ver o produto.</p>
+      <div class="room-picker"><label for="rooms">Visitar ambiente</label><select id="rooms"><option value="">Escolher ambiente</option></select></div>
+    </section>
+    <aside class="tour-panel" aria-label="Produtos no apartamento">
+      <p class="kicker">APLICAÇÕES NO APARTAMENTO</p>
+      <div class="product-feature" id="product-feature">
+        <img id="product-photo" src="assets/portas.webp" alt="" hidden>
+        <div class="product-detail" aria-live="polite">
+          <p id="product-room" class="product-room" hidden></p>
+          <h2 id="product-title" tabindex="-1">Explore os produtos</h2>
+          <p id="product-description">Escolha um ponto na planta ou um produto da lista.</p>
+        </div>
+        <div id="product-actions" class="product-actions" hidden><button id="visit" type="button">Ver no ambiente</button><button id="try-model" type="button" hidden></button><button id="show-realistic" type="button">Ver aplicação decorada</button><a id="product-link" href="index.html#portas">Conhecer a linha</a></div>
+      </div>
+      <ul class="tour-products" id="products"></ul>
+    </aside>
+  </div>
+  <div id="decorated-view" class="decorated-view" hidden>
+  <section class="visit-stage" id="visit-stage" aria-label="Visita ao apartamento">
+    <div class="scene-view" id="scene-view" tabindex="0" aria-label="Vista do ambiente. Use as setas para mover a imagem e as teclas mais e menos para controlar o zoom.">
+      <div class="scene-plane" id="scene-plane">
+        <img id="scene-photo" alt="">
+        <img id="scene-alternate" class="scene-alternate" alt="" aria-hidden="true">
+        <canvas id="scene-door" class="scene-door" aria-hidden="true" hidden></canvas>
+        <div id="scene-door-handle" class="scene-object" data-product-target role="slider" tabindex="0" aria-label="Abertura da porta" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-describedby="object-hint" hidden></div>
+        <button id="scene-light" type="button" class="scene-object" data-product-target hidden></button>
+        <button class="scene-pin" id="scene-pin" type="button" aria-expanded="false" aria-controls="scene-detail" hidden><span aria-hidden="true">+</span><span id="pin-label"></span></button>
+      </div>
+    </div>
+    <div class="scene-caption"><h2 id="scene-title" aria-live="polite">Sala</h2><p id="object-hint" hidden></p><button id="open-detail" type="button" aria-controls="scene-detail">Ver produto</button></div>
+    <div class="scene-controls" role="group" aria-label="Controles de visualização">
+      <button type="button" id="zoom-out" aria-label="Afastar" title="Afastar">−</button><button type="button" id="zoom-in" aria-label="Aproximar" title="Aproximar">+</button>
+      <button type="button" id="reset-view" aria-label="Recentrar imagem" title="Recentrar imagem">↺</button>
+      <button type="button" id="fullscreen" aria-label="Tela cheia" title="Tela cheia">⛶</button>
+    </div>
+    <section class="scene-detail" id="scene-detail" aria-labelledby="detail-title" hidden>
+      <button type="button" id="close-detail" class="close-detail" aria-label="Fechar detalhes">×</button>
+      <p class="scene-tag" id="detail-room"></p><h3 id="detail-title" tabindex="-1"></h3>
+      <p id="detail-description"></p>
+      <p class="scene-use"><strong>No dia a dia</strong><span id="detail-use"></span></p>
+      <div class="detail-links"><button type="button" id="detail-view" aria-pressed="false">Ver de perto</button><a id="detail-link" href="index.html#portas">Conhecer a linha</a></div>
+    </section>
+    <p class="scene-status" id="scene-status" role="status" hidden></p>
+  </section>
+  <nav class="room-strip" aria-label="Ambientes da visita">
+    <button type="button" id="previous-room" class="room-step" aria-label="Ambiente anterior" title="Ambiente anterior">‹</button>
+    <ul id="room-strip"></ul>
+    <button type="button" id="next-room" class="room-step" aria-label="Próximo ambiente" title="Próximo ambiente">›</button>
+  </nav>
+  </div>
+  <p class="tour-note">Imagens ilustrativas. A experiência combina navegação livre na planta 3D com vistas decoradas em pontos do apartamento.</p>
+  <noscript><p>Ative o JavaScript para explorar o apartamento ou <a href="index.html#portas">veja as linhas da Elegance</a>.</p></noscript>
+</main>
+</body>
+</html>

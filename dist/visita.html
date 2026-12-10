@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visita decorada | Elegance Alumínio</title>
+<script>
+const destination = new URL('showroom.html', location.href);
+destination.search = location.search;
+destination.searchParams.set('vista', 'decorada');
+location.replace(destination);
+</script>
+</head>
+<body><a href="showroom.html?vista=decorada">Abrir visita decorada</a></body>
+</html>
