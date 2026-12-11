@@ -231,7 +231,7 @@ frame = co.grain(co.material('Alumínio bronze escuro anodizado', (.030, .023, .
 brass = co.grain(co.material('Latão envelhecido', (.40, .25, .095), .30, .95), 900, .00004)
 steel = co.grain(co.material('Aço inox escovado', (.50, .48, .45), .30, 1.0), 1100, .00004)
 fluted_glass = glass('Vidro canelado fumê bronze', (.56, .47, .38), .085, .09, flute=.022)
-clear_glass = glass('Vidro incolor', (.94, .96, .93), .09)
+clear_glass = glass('Cristal incolor', (.95, .97, .94), .26, .03)
 window_glass = glass('Vidro da esquadria', (.97, .98, .98), .006)
 led = emissive('LED 2700 K', (1, .55, .22), 9)
 led_vertical = emissive('LED 2700 K vertical', (1, .47, .13), 10)
@@ -464,7 +464,10 @@ def city_view():
                 continue
             dx = (phi[c0:c1] - cx)[None, :] / r
             dy = (elevation[r0:r1] - cy)[:, None] / (r * .8)
-            alpha = np.clip((1 - dx * dx - dy * dy) * 3, 0, 1)
+            # Copas irregulares, com folhagem recortada na borda.
+            ragged = value_noise(rng, (r1 - r0, c1 - c0), (6, 6)) + value_noise(rng, (r1 - r0, c1 - c0), (15, 15)) * .6
+            alpha = np.clip((1 - dx * dx - dy * dy + (ragged - .8) * 1.5) * 2.4, 0, 1)
+            alpha = alpha * np.clip((1.25 - np.abs(dx)) * 4, 0, 1) * np.clip((1.25 - np.abs(dy)) * 4, 0, 1)
             lit = np.clip((dy - dx) * .5 + .45 + (rng.random(alpha.shape) - .5) * .7, 0, 1)[:, :, None]
             tone = rng.uniform(.8, 1.15)
             color = np.array([.10, .17, .06], np.float32) * tone + np.array([.30, .32, .09], np.float32) * lit
@@ -480,7 +483,7 @@ def city_view():
             (60, (-10.5, -4.5), -26, (1.8, 4.0), .12, .55),
             (24, (-22.0, -12.0), -40, (3.5, 7.0), .03, .85),
             (15, (-.8, 2.0), -12, (.8, 1.5), .16, .30)):
-        trees(int(count * 6), base * .55 - 3, min(tops[0] + .8, -3), haze, (widths[0] * .22, widths[0] * .6))
+        trees(int(count * 8), base * .55 - 3, min(tops[0] + .8, -3), haze, (widths[0] * .12, widths[0] * .36))
         for _ in range(count):
             x = rng.uniform(phi0, phi1)
             # Os prédios altos ficam à esquerda do morro, como na foto.
@@ -511,8 +514,8 @@ def city_view():
                               level, level + step * .55, window_color, rng.uniform(.65, 1))
                 paint(split + w * .04, x + w - w * .04, level, level + step * .40, window_color, .72)
                 level -= step
-    trees(700, -11, -6.5, .10, (.5, 1.3))
-    trees(1500, -33, -13, .02, (.7, 1.9))
+    trees(1600, -11, -6.5, .18, (.25, .75))
+    trees(4200, -33, -11, .06, (.35, 1.1))
 
     image = packed_image('Vista da cidade, do mar e do morro', img)
     mat = bpy.data.materials.new('Vista da janela')
@@ -555,7 +558,7 @@ def curtains():
     translucent.inputs[0].default_value = (.93, .84, .69, 1)
     links.new(translucent.outputs[0], mix.inputs[2])
     links.new(mix.outputs[0], output.inputs[0])
-    for start, end in ((1.72, 2.50), (3.47, 4.13)):
+    for start, end in ((2.10, 2.48), (3.47, 4.13)):
         def fold(u, v, a=start, b=end):
             y = a + (b - a) * u
             wave = sin((y - a) * 58 + (.3 + u) * sin(v * 4))
@@ -972,7 +975,7 @@ BED_Y = (.58, 2.14)
 BED_TOP = .61
 
 
-def drape(name, rect, top, mat, hang, thickness, cols, rows, wrinkle=.006, ribs=0, seed=0):
+def drape(name, rect, top, mat, hang, thickness, cols, rows, wrinkle=.006, ribs=0, seed=0, puff=0):
     """Tecido apoiado no colchão que cai pelas bordas. `rect` = (x0, x1, y0, y1) do tecido aberto."""
     rx0, rx1, ry0, ry1 = rect
     mx0, mx1 = BED_X[0] + .02, BED_X[1] - .03
@@ -985,6 +988,8 @@ def drape(name, rect, top, mat, hang, thickness, cols, rows, wrinkle=.006, ribs=
         cx, cy = min(max(px, mx0), mx1), min(max(py, my0), my1)
         dx, dy = px - cx, py - cy
         d = min(math.hypot(dx, dy), hang)
+        # A camada de cima se afasta da de baixo conforme desce pela borda.
+        spread = puff * min(1, d / r)
         lift = wrinkle * (sin(px * 7.3 + py * 3.1 + phase) * .6 + sin(py * 11.7 - px * 4.2 + phase) * .4
                           + .35 * sin(px * 23 + 2 * sin(py * 9)) * sin(py * 19))
         if ribs:
@@ -996,9 +1001,9 @@ def drape(name, rect, top, mat, hang, thickness, cols, rows, wrinkle=.006, ribs=
         if d < arc:
             out, down = r * sin(d / r), r * (1 - cos(d / r))
         else:
-            fold = .016 * sin((px + py) * 26 + phase) * min(1, (d - arc) * 6)
+            fold = .016 * sin((px + py) * 26) * min(1, (d - arc) * 6)
             out, down = r + (d - arc) * .06 + fold, r + (d - arc)
-        return Vector((cx, cy, top - down + lift * .4)) + n * (out + max(0, lift) * .6)
+        return Vector((cx, cy, top - down + lift * .4)) + n * (out + spread + max(0, lift) * .6)
 
     obj = co.surface(name, at, mat, cols, rows, (rx1 - rx0, ry1 - ry0))
     co.solidify(obj, thickness).modifiers['Espessura'].offset = 1
@@ -1017,7 +1022,7 @@ def bed():
     drape('Cama · edredom de linho', (x0 + .43, x1 + .30, y0 - .30, y1 + .30), BED_TOP - .012, linen,
           .34, .012, 110, 100, .007, seed=1)
     drape('Cama · manta de tricô', (x1 - .50, x1 + .34, y0 - .34, y1 + .34), BED_TOP + .019, wool,
-          .39, .014, 280, 240, .006, ribs=.010, seed=3)
+          .39, .014, 280, 240, .006, ribs=.010, seed=3, puff=.034)
     co.cushion('Cama · cabeceira estofada', (x0 - .045, (y0 + y1) / 2, .70), (.10, y1 - y0 + .06, .82),
                (.042, .07, .07), linen_head, wrinkles=.002)
     # Travesseiros: dois no fundo e um menor à frente.

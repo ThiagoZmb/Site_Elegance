@@ -1019,7 +1019,7 @@ def new_camera(name, position):
 
 
 # Foto: da parede oeste, olhando o espelho, com o box à esquerda e a porta à direita.
-photo = new_camera('Foto', (-.965, 1.12, 1.45))
+photo = new_camera('Foto', (-.89, 1.12, 1.45))
 photo.rotation_euler = (pi / 2, 0, math.radians(-67))
 photo.data.lens, photo.data.sensor_width, photo.data.shift_y = 17.5, 36, -.085
 panorama = new_camera('Panorama', (-.30, 1.65, 1.55))
