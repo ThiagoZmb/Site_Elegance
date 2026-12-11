@@ -32,3 +32,17 @@ $script = (Resolve-Path tools/coringas.py).Path
 & $blender -b -Y --factory-startup --python-exit-code 1 --python $script
 & $blender -b -Y --factory-startup --python-exit-code 1 --python $script -- --publish
 ```
+
+## Cozinha 360°
+
+Abra **cozinha.png** para ver as peças da cozinha. Em **Móveis**: banqueta alta curva e ilha de travertino com cascata. Em **Produtos Elegance**: armário com portas de giro (perfis de alumínio, vidro fumê, puxadores e LEDs internos, sem a louça). Em **Arquitetura**: torneira, cooktop, forno e coifa. Em **Iluminação**: pendente linear de bronze. Em **Decoração**: louças, vaso com ramos de oliveira, fruteira com limões, tábuas de corte e panela.
+
+O roteiro `tools/cozinha-360.py` monta a cena `blender/cozinha-360.blend` e gera as imagens em `dist/teste-360/`. O armário fica na coleção **Produto Elegance · Portas de giro**, para ser trocado pelo produto real.
+
+```powershell
+$blender = 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
+$script = (Resolve-Path tools/cozinha-360.py).Path
+& $blender -b -Y --factory-startup --python-exit-code 1 --python $script -- --draft          # teste rápido
+& $blender -b -Y --factory-startup --python-exit-code 1 --python $script                     # imagens finais
+& $blender -b -Y --factory-startup --python-exit-code 1 --python $script -- --only biblioteca # regrava as peças
+```
