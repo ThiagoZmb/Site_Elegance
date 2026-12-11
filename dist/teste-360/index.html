@@ -86,6 +86,12 @@ const rooms = {
   banheiro2: {name:'Banheiro 2', article:'do banheiro 2', dest:'o banheiro 2', product:{name:'Espelho com moldura bronze', at:[1.61,.13]},
               go:[{to:['corredor','sala'], at:[3.03,-.32]}],
               view:aspect => [1.61 - .35*Math.min(1,aspect), -.08]},
+  corredor: {name:'Corredor', article:'do corredor', dest:'o corredor', product:{name:'Painel de alumínio e vidro', at:[1.57,-.01]},
+             // As portas do Quarto 1 e do Banheiro 1 ficam a 4°: os botões são separados na vertical.
+             go:[{to:['sala'], at:[-2.15,-.44]}, {to:['quarto1'], at:[-1.46,-.04]},
+                 {to:['banheiro1'], at:[-1.38,-.3]}, {to:['banheiro2'], at:[-.85,-.51]},
+                 {to:['quarto2'], at:[1.25,-.26]}],
+             view:aspect => [1.42, -.08]},
 };
 const roomsNav = document.querySelector('#rooms');
 const roomButtons = Object.entries(rooms).map(([id, room]) => {
