@@ -92,6 +92,9 @@ const rooms = {
                  {to:['banheiro1'], at:[-1.38,-.3]}, {to:['banheiro2'], at:[-.85,-.51]},
                  {to:['quarto2'], at:[1.25,-.26]}],
              view:aspect => [1.42, -.08]},
+  lavanderia: {name:'Lavanderia', article:'da lavanderia', dest:'a lavanderia', product:{name:'Porta basculante', at:[.10,.21]},
+               go:[{to:['cozinha'], at:[.48,-.2]}],
+               view:aspect => [.10 + .12*Math.min(1,aspect), -.03]},
 };
 const roomsNav = document.querySelector('#rooms');
 const roomButtons = Object.entries(rooms).map(([id, room]) => {
