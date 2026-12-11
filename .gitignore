@@ -1,12 +1,9 @@
 /tools/node_modules/
 
-# Arquivos Blender com texturas incorporadas da Sala 360°
+# Arquivos Blender com texturas incorporadas (grandes demais para o GitHub)
 /blender/biblioteca/**/*.blend
-/blender/sala-360.blend
-/blender/sala-360-nova.blend
-/blender/sala-360-nova.blend1
-/blender/cozinha-360.blend
-/blender/cozinha-360.blend1
+/blender/*-360*.blend
+/blender/*.blend1
 
 # Cópia local da biblioteca anterior ao redesenho dos coringas
 /blender/biblioteca-antiga/

@@ -195,42 +195,56 @@ def travertine():
     return mat
 
 
-def figured(mat, saturation=.90):
-    """Acentua os veios ao longo de U (o sentido da fibra em todas as peças)."""
+def box_blur(a, radius, axis):
+    """Média móvel num eixo, com bordas espelhadas."""
+    pad = [(0, 0)] * a.ndim
+    pad[axis] = (radius + 1, radius)
+    total = np.cumsum(np.pad(a, pad, mode='reflect'), axis=axis, dtype=np.float64)
+    size = 2 * radius + 1
+    n = a.shape[axis]
+    upper = np.take(total, range(size, size + n), axis=axis)
+    lower = np.take(total, range(0, n), axis=axis)
+    return ((upper - lower) / size).astype(np.float32)
+
+
+def reference_walnut(color):
+    """Nogueira com o desenho dos veios das portas da foto de referência.
+
+    Recorta as portas altas, remove a variação de luz da foto e aplica a cor
+    base `color` (linear). O veio sai ao longo de U.
+    """
+    photo = bpy.data.images.load(str(ROOT / 'dist' / 'assets' / 'visita' / 'cozinha.webp'))
+    w, h = photo.size
+    pixels = np.empty(w * h * 4, dtype=np.float32)
+    photo.pixels.foreach_get(pixels)
+    pixels = pixels.reshape(h, w, 4)[::-1, :, :3]
+    strips = []
+    for x0, x1 in ((.807, .903), (.916, .990)):
+        crop = pixels[int(.015 * h):int(.555 * h), int(x0 * w):int(x1 * w)] ** 2.2
+        light = box_blur(box_blur(crop, 45, 0), 28, 1)
+        strips.append(crop / np.maximum(light, 1e-4))
+    detail = np.rot90(np.concatenate(strips, axis=1))
+    albedo = np.clip(detail * np.array(color, dtype=np.float32), 0, 1)
+    image = packed_image('Nogueira da referência · cor', albedo ** (1 / 2.2))
+    mat = wood.copy()
+    mat.asset_clear()
+    mat.name = 'Nogueira da cozinha'
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
-    socket = principled(mat).inputs['Base Color']
     uv = nodes.new('ShaderNodeTexCoord')
-    result = socket.links[0].from_socket
-    for scale, detail, low, high in (((.9, 26, 1), 5, .68, 1.36), ((2.2, 120, 1), 3, .84, 1.16)):
-        mapping = nodes.new('ShaderNodeMapping')
-        mapping.inputs['Scale'].default_value = scale
-        links.new(uv.outputs['UV'], mapping.inputs['Vector'])
-        noise = nodes.new('ShaderNodeTexNoise')
-        noise.inputs['Scale'].default_value = 1
-        noise.inputs['Detail'].default_value = detail
-        noise.inputs['Distortion'].default_value = .6
-        links.new(mapping.outputs[0], noise.inputs['Vector'])
-        ramp = nodes.new('ShaderNodeMapRange')
-        ramp.inputs['From Min'].default_value = .36
-        ramp.inputs['From Max'].default_value = .64
-        ramp.inputs['To Min'].default_value = low
-        ramp.inputs['To Max'].default_value = high
-        links.new(noise.outputs['Fac'], ramp.inputs['Value'])
-        multiply = nodes.new('ShaderNodeVectorMath')
-        multiply.operation = 'SCALE'
-        links.new(result, multiply.inputs[0])
-        links.new(ramp.outputs[0], multiply.inputs['Scale'])
-        result = multiply.outputs[0]
-    hsv = nodes.new('ShaderNodeHueSaturation')
-    hsv.inputs['Saturation'].default_value = saturation
-    links.new(result, hsv.inputs['Color'])
-    links.new(hsv.outputs[0], socket)
+    mapping = nodes.new('ShaderNodeMapping')
+    # O recorte cobre cerca de 1,80 m no sentido do veio e 1,02 m na largura.
+    mapping.inputs['Scale'].default_value = (1 / 1.80, 1 / 1.02, 1)
+    links.new(uv.outputs['UV'], mapping.inputs['Vector'])
+    tex = nodes.new('ShaderNodeTexImage')
+    tex.image = image
+    tex.extension = 'MIRROR'
+    links.new(mapping.outputs[0], tex.inputs['Vector'])
+    links.new(tex.outputs['Color'], principled(mat).inputs['Base Color'])
     return mat
 
 
 stone = travertine()
-walnut_h = figured(tinted(wood, 'Nogueira da cozinha', (1.68, 1.62, 1.54)))
-walnut_v = figured(tinted(woodv, 'Nogueira da cozinha · veio vertical', (1.66, 1.60, 1.52)))
+walnut_h = walnut_v = reference_walnut((.210, .127, .092))
 rug = co.grain(co.material('Tapete de juta natural', (.50, .38, .24), .92), 190, .006,
                 [(.38, (.27, .19, .11)), (.62, (.52, .40, .26))])
 floor = tinted(floor_base, 'Porcelanato areia', (.96, .87, .75))
@@ -241,7 +255,7 @@ steel = co.grain(co.material('Aço inox escovado', (.50, .48, .45), .30, 1.0), 1
 iron = co.grain(co.material('Ferro fundido', (.018, .017, .016), .55, .35), 600, .0002)
 black_glass = co.material('Vidro preto', (.006, .006, .007), .06)
 frame = co.grain(co.material('Alumínio bronze escuro anodizado', (.030, .023, .017), .30, .85), 1500, .00003)
-tinted_glass = glass('Vidro fumê bronze', (.77, .66, .54), .055)
+tinted_glass = glass('Vidro fumê bronze', (.56, .47, .38), .085)
 clear_glass = glass('Vidro incolor', (.94, .96, .93), .06)
 window_glass = glass('Vidro da esquadria', (.97, .98, .98), .025)
 led = emissive('LED 2700 K', (1, .55, .22), 9)
@@ -1264,7 +1278,7 @@ scene.cycles.use_denoising = True
 scene.cycles.adaptive_threshold = .03
 scene.view_settings.view_transform = 'AgX'
 scene.view_settings.look = 'AgX - Medium High Contrast'
-scene.view_settings.exposure = .78
+scene.view_settings.exposure = .62
 scene.render.resolution_percentage = 100
 scene.render.resolution_x, scene.render.resolution_y = 1920, 1080
 scene.render.image_settings.file_format = 'WEBP'
