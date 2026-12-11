@@ -8,11 +8,11 @@ luz vertical (coleção `Produto Elegance · Painel de vidro canelado`), bancada
 prateleiras com LED, cadeira giratória, cama, criado-mudo, painel ripado, cortinas, plantas,
 guarda-roupa, cômoda suspensa, porta do corredor e vista de cidade, mar e morro.
 
-Só as prévias foram geradas (em `%TEMP%\elegance-quarto2-360\`). Falta a versão final:
+Versão final gerada e conferida em 11/12/2026:
 
-```bash
-"C:/Program Files/Blender Foundation/Blender 5.2/blender.exe" -b -Y --factory-startup --python-exit-code 1 --python tools/quarto2-360.py
-```
+- `dist/teste-360/quarto2.webp` (8192×4096, 2,7 MB)
+- `dist/teste-360/quarto2-4096.webp` (4096×2048)
+- `dist/teste-360/quarto2-foto.webp` (1920×1080)
 
 ## Diferenças em relação à referência
 

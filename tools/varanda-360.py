@@ -587,7 +587,7 @@ def balcony_furniture():
     box('Prateleira da jiboia', (-.20, .46), (2.17, 2.41), (1.852, 1.882), walnut, .003)
     place(group, 'decoracao/livros-em-azul-e-areia', 'Prateleira · livros', (.34, 2.28, 1.882), .1, .62)
     # Canto verde junto ao guarda-corpo, ao sul e ao norte.
-    place(group, 'decoracao/ficus-de-piso', 'Ficus da varanda', (.58, -2.05, 0), .7, .92)
+    place(group, 'decoracao/ficus-de-piso', 'Ficus da varanda', (.80, -2.08, 0), .7, .76)
     planter(-.12, -2.17, .15, .40)
     grass(-.12, -2.17, .36, 150, .52, 4)
     planter(-.88, 2.12, .16, .50)
@@ -630,7 +630,7 @@ def living_furniture():
     created += place(group, 'arquitetura/cortina-wave-larga', 'Cortina norte', (1.44, 1.90, 2.755), 0,
                      (1, .88, 1))
     del created
-    box('Tapete da sala', (2.15, 5.55), (-2.30, .75), (.001, .016), rug, .006, offset=(0, 0))
+    box('Tapete da sala', (2.15, 5.55), (-2.30, .75), (.001, .016), tinted(rug, 'Juta da sala', (.74, .66, .56)), .006, offset=(0, 0))
     place(group, 'moveis/sofa-de-boucle', 'Sofá de bouclé', (3.75, -1.92, .016), pi)
     place(group, 'moveis/mesa-de-centro-redonda', 'Mesa de centro', (3.65, -.62, .016), .35)
     place(group, 'decoracao/vaso-redondo-canelado', 'Centro · vaso', (3.45, -.50, .389), 0, .9)
@@ -884,7 +884,7 @@ def city():
                                   ('Prédios ao norte', (-34, 108, GROUND - 9), -pi / 2, 1)):
         buildings += place(group, 'arquitetura/paisagem-urbana', label, at, yaw, scale)
     colors = {}
-    tones = ((.74, .68, .57), (.80, .79, .74), (.62, .46, .35), (.70, .63, .51))
+    tones = ((.66, .55, .40), (.82, .80, .74), (.52, .30, .20), (.50, .53, .54))
     for obj in buildings:
         for slot in obj.material_slots:
             old = slot.material
@@ -909,9 +909,13 @@ def city():
         points = [obj.matrix_world @ Vector(p) for p in obj.bound_box]
         lo = Vector(map(min, zip(*points)))
         hi = Vector(map(max, zip(*points)))
+        if lo.z > GROUND:
+            # Embasamento: nenhum bloco do conjunto fica suspenso sobre o terreno.
+            box('Embasamento do prédio', (lo.x + .02, hi.x - .02), (lo.y + .02, hi.y - .02),
+                (GROUND - .2, lo.z + .05), obj.material_slots[0].material, 0)
         z = hi.z - .25
         full = rng.random() < .65
-        while z > max(lo.z, GROUND):
+        while z > GROUND + 2:
             if full:
                 box('Sacada', (lo.x - .22, hi.x + .22), (lo.y - .22, hi.y + .22), (z - .16, z), trim, 0)
             z -= 2.4 if obj.matrix_world.to_scale().x > .97 else 2.256
@@ -937,7 +941,7 @@ def city():
     house_walls = [haze_material(f'Casa {i}', c, .8, .16) for i, c in
                    enumerate(((.78, .72, .62), (.84, .83, .80), (.62, .50, .38), (.55, .60, .62)))]
     roofs = [haze_material(f'Telhado {i}', c, .8, .10) for i, c in
-             enumerate(((.40, .14, .070), (.50, .22, .10), (.40, .39, .37), (.70, .69, .66)))]
+             enumerate(((.40, .14, .070), (.50, .22, .10), (.30, .29, .28), (.46, .43, .38)))]
     glazing = haze_material('Janela das casas', (.05, .07, .09), .2, .1)
 
     def outside():
@@ -961,7 +965,7 @@ def city():
         for k in range(int(w / 1.4)):
             a = x - w / 2 + .5 + k * 1.4
             box('Janela de casa', (a, a + .6), (y - d / 2 - .03, y + d / 2 + .03), (top - 1.6, top - .8), glazing, 0)
-    for _ in range(850):
+    for _ in range(1500):
         x, y = outside()
         for _ in range(rng.randint(2, 5)):
             tree = link(bpy.data.objects.new('Árvore', rng.choice(crowns)))
@@ -1018,21 +1022,21 @@ for _ in range(3):
 # ---------------------------------------------------------------- luz
 def lighting():
     # Luz do céu entrando pelas aberturas da varanda.
-    area('Céu · abertura oeste', (EDGE - .25, 0, 1.75), (1, 0, -.12), 62, (.97, .93, .88), 4.8, 1.9)
-    area('Céu · abertura sul', (-.1, SOUTH - .25, 1.75), (0, 1, -.15), 16, (.95, .94, .92), 2.2, 1.9)
+    area('Céu · abertura oeste', (EDGE - .25, 0, 1.75), (1, 0, -.12), 46, (.97, .93, .88), 4.8, 1.9)
+    area('Céu · abertura sul', (-.1, SOUTH - .25, 1.75), (0, 1, -.15), 11, (.95, .94, .92), 2.2, 1.9)
     for x, y in ((-.15, -1.5), (-.15, .15), (-.15, 1.72)):
         data = bpy.data.lights.new('Spot da varanda', 'SPOT')
-        data.energy, data.color = 14, (1, .66, .36)
+        data.energy, data.color = 18, (1, .62, .31)
         data.spot_size, data.spot_blend, data.shadow_soft_size = math.radians(80), .85, .04
         link(bpy.data.objects.new(data.name, data)).location = (x, y, CEIL - .03)
-    area('Ripado · luz rasante', (.1, NORTH - .17, CEIL - .03), (0, .22, -1), 7, (1, .58, .28), 1.6, .05)
+    area('Ripado · luz rasante', (.1, NORTH - .17, CEIL - .03), (0, .22, -1), 3.2, (1, .55, .24), 1.6, .05)
     for y in (1.72, -1.62):
         data = bpy.data.lights.new('Lanterna · luz', 'POINT')
         data.energy, data.color, data.shadow_soft_size = 2.5, (1, .55, .22), .1
         link(bpy.data.objects.new(data.name, data)).location = (.72, y, .22)
     # Sala.
-    area('Sala · luz geral', (4.0, -.5, CEIL - .05), (0, 0, -1), 85, (1, .80, .60), 3.4, 3.0)
-    area('Sala · entrada de luz', (1.62, -.1, 1.7), (1, 0, -.25), 35, (1, .90, .78), 3.6, 1.9)
+    area('Sala · luz geral', (4.0, -.5, CEIL - .05), (0, 0, -1), 66, (1, .76, .52), 3.4, 3.0)
+    area('Sala · entrada de luz', (1.62, -.1, 1.7), (1, 0, -.25), 24, (1, .86, .70), 3.6, 1.9)
     area('Sala · jantar', (3.35, 1.75, 1.80), (0, 0, -1), 20, (1, .66, .38), .36, .36)
     area('Sala · banho de parede', (6.1, -.55, CEIL - .06), (.55, 0, -1), 22, (1, .68, .42), .1, 3.0)
     area('Sala · painel de nogueira', (3.4, ROOM_N - .2, CEIL - .04), (0, .25, -1), 16, (1, .60, .30), 3.4, .05)
@@ -1058,7 +1062,7 @@ def sky():
     scene.world = world
     nodes = world.node_tree.nodes
     background = next(n for n in nodes if n.type == 'BACKGROUND')
-    background.inputs[1].default_value = .62
+    background.inputs[1].default_value = .56
 
 
 sky()
@@ -1112,7 +1116,7 @@ scene.cycles.use_denoising = True
 scene.cycles.adaptive_threshold = .03
 scene.view_settings.view_transform = 'AgX'
 scene.view_settings.look = 'AgX - Medium High Contrast'
-scene.view_settings.exposure = .55
+scene.view_settings.exposure = .48
 scene.render.resolution_percentage = 100
 scene.render.resolution_x, scene.render.resolution_y = 1920, 1080
 scene.render.image_settings.file_format = 'WEBP'

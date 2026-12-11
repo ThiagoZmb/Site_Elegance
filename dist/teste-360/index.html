@@ -18,10 +18,10 @@ footer p{margin:0;max-width:27ch}
 nav{display:flex;flex-wrap:wrap;justify-content:end;gap:8px}
 button,a{pointer-events:auto;background:#201913e8;color:inherit;border:1px solid #fff8;border-radius:6px;padding:9px 12px;font:inherit;text-decoration:none;cursor:pointer}
 button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #ffcf82;outline-offset:-2px}
-#rooms{display:flex;justify-content:flex-start;gap:8px;margin-top:12px}
-#rooms button{min-width:104px;min-height:42px}
+#rooms{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:8px;margin-top:12px}
+#rooms button{min-width:96px;min-height:42px}
 #rooms button[aria-pressed="true"]{background:#ffe4b8;border-color:#ffe4b8;color:#201913;font-weight:600}
-#go{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;border:2px solid #ffe4b8;border-radius:999px;padding:10px 16px;box-shadow:0 2px 10px #0009}
+.go{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;border:2px solid #ffe4b8;border-radius:999px;padding:10px 16px;box-shadow:0 2px 10px #0009}
 #marker{position:absolute;transform:translate(-50%,-50%);border-radius:50%;width:38px;height:38px;padding:0;border:2px solid #ffe4b8;font-size:21px;box-shadow:0 2px 10px #0009}
 #label{position:absolute;transform:translate(-50%,calc(-100% - 26px));white-space:nowrap;background:#201913f5;border:1px solid #ecc89b;border-radius:6px;padding:8px 12px;pointer-events:none}
 #status{position:absolute;inset:50% 16px auto;text-align:center;pointer-events:none;text-shadow:0 1px 6px #000}
@@ -35,15 +35,11 @@ button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #ffc
 <main id="tour">
   <canvas tabindex="0" aria-label="Panorama da sala. Use as setas para girar e mais ou menos para alterar o zoom."></canvas>
   <header><span>Elegance Alumínio</span><h1>Sala 360°</h1>
-    <nav id="rooms" aria-label="Ambiente">
-      <button type="button" data-room="sala" aria-pressed="true">Sala</button>
-      <button type="button" data-room="cozinha" aria-pressed="false">Cozinha</button>
-    </nav>
+    <nav id="rooms" aria-label="Ambiente"></nav>
   </header>
   <p id="status" role="status">Carregando panorama…</p>
   <button id="marker" type="button" hidden aria-label="Estante Evidence" aria-expanded="false" aria-controls="label">+</button>
   <span id="label" role="status" hidden>Estante Evidence</span>
-  <button id="go" type="button" hidden>Ir para a cozinha &rarr;</button>
   <footer>
     <p>Arraste para olhar. Use a roda do mouse ou a pinça para aproximar.</p>
     <nav aria-label="Visualização">
@@ -62,19 +58,46 @@ const status = document.querySelector('#status');
 const fullscreen = document.querySelector('#fullscreen');
 const gl = canvas.getContext('webgl', {alpha:false, antialias:false});
 const tau = 2 * Math.PI;
-const go = document.querySelector('#go');
 const title = document.querySelector('h1');
-const roomButtons = [...document.querySelectorAll('#rooms button')];
 // Longitude and latitude in the Blender equirectangular frame.
+// `go`: passagens para outros ambientes. `to` aceita uma lista; vale o primeiro
+// ambiente que existir aqui (assim a passagem funciona antes de todos estarem prontos).
 const rooms = {
-  sala: {name:'Sala', article:'da sala', product:{name:'Estante Evidence', at:[.24,-.07]},
-         go:{to:'cozinha', text:'Ir para a cozinha \u2192', at:[1.48,-.36]},
+  sala: {name:'Sala', article:'da sala', dest:'a sala', product:{name:'Estante Evidence', at:[.24,-.07]},
+         go:[{to:['cozinha'], at:[1.48,-.36]}, {to:['varanda'], at:[-1.58,-.12]},
+             {to:['corredor'], at:[-2.4,-.08]}],
          // Em telas estreitas a vista inicial se aproxima do produto.
          view:aspect => [.24 - .29*Math.min(1,aspect), -.08]},
-  cozinha: {name:'Cozinha', article:'da cozinha', product:{name:'Portas de giro', at:[.06,-.04]},
-            go:{to:'sala', text:'Ir para a sala \u2192', at:[-2.5,-.2]},
+  cozinha: {name:'Cozinha', article:'da cozinha', dest:'a cozinha', product:{name:'Portas de giro', at:[.06,-.04]},
+            go:[{to:['sala'], at:[-2.5,-.2]}],
             view:aspect => [.06 - .42*Math.min(1,aspect), -.08]},
+  varanda: {name:'Varanda', article:'da varanda', dest:'a varanda', product:{name:'Esquadria de correr', at:[1.34,-.18]},
+            go:[{to:['sala'], at:[1.68,-.43]}],
+            view:aspect => [1.31, -.16]},
+  quarto1: {name:'Quarto 1', article:'do quarto 1', dest:'o quarto 1', product:{name:'Portas de correr', at:[.17,-.02]},
+            go:[{to:['corredor','sala'], at:[-2.46,-.18]}],
+            view:aspect => [.17 + .24*Math.min(1,aspect), -.08]},
+  quarto2: {name:'Quarto 2', article:'do quarto 2', dest:'o quarto 2', product:{name:'Painel de vidro canelado', at:[.08,-.03]},
+            go:[{to:['corredor','sala'], at:[.78,-.14]}],
+            view:aspect => [.08 - .38*Math.min(1,aspect), -.08]},
+  banheiro1: {name:'Banheiro 1', article:'do banheiro 1', dest:'o banheiro 1', product:{name:'Espelho redondo iluminado', at:[.32,.13]},
+              go:[{to:['corredor','sala'], at:[2.58,-.3]}],
+              view:aspect => [.32 - .36*Math.min(1,aspect), -.08]},
+  banheiro2: {name:'Banheiro 2', article:'do banheiro 2', dest:'o banheiro 2', product:{name:'Espelho com moldura bronze', at:[1.61,.13]},
+              go:[{to:['corredor','sala'], at:[3.03,-.32]}],
+              view:aspect => [1.61 - .35*Math.min(1,aspect), -.08]},
 };
+const roomsNav = document.querySelector('#rooms');
+const roomButtons = Object.entries(rooms).map(([id, room]) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.room = id;
+  button.textContent = room.name;
+  button.setAttribute('aria-pressed', 'false');
+  roomsNav.append(button);
+  return button;
+});
+let exits = [];
 const asked = new URLSearchParams(location.search).get('ambiente');
 let current = Object.hasOwn(rooms, asked) ? asked : 'sala';
 let yaw = 0;
@@ -100,8 +123,23 @@ function setRoom(name) {
   marker.setAttribute('aria-expanded', 'false');
   marker.textContent = '+';
   label.textContent = room.product.name;
-  go.textContent = room.go.text;
-  marker.hidden = label.hidden = go.hidden = true;
+  for (const exit of exits) exit.element.remove();
+  exits = room.go.flatMap(item => {
+    const target = item.to.find(id => Object.hasOwn(rooms, id));
+    if (!target) return [];
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.className = 'go';
+    element.hidden = true;
+    element.textContent = 'Ir para ' + rooms[target].dest + ' →';
+    element.addEventListener('click', () => {
+      changeRoom(target);
+      canvas.focus({preventScroll:true});
+    });
+    tour.append(element);
+    return [{element, at:item.at}];
+  });
+  marker.hidden = label.hidden = true;
   document.querySelector('#photo').href = name + '-foto.webp';
   document.querySelector('#textures').hidden = name !== 'sala';
   status.textContent = 'Carregando panorama…';
@@ -118,10 +156,6 @@ function changeRoom(name) {
   setRoom(name);
 }
 for (const button of roomButtons) button.addEventListener('click', () => changeRoom(button.dataset.room));
-go.addEventListener('click', () => {
-  changeRoom(rooms[current].go.to);
-  canvas.focus({preventScroll:true});
-});
 addEventListener('popstate', () => {
   const name = new URLSearchParams(location.search).get('ambiente');
   setRoom(Object.hasOwn(rooms, name) ? name : 'sala');
@@ -236,7 +270,7 @@ function start() {
     }
     const room = rooms[current];
     pin(marker, room.product.at, 24);
-    pin(go, room.go.at, 84);
+    for (const exit of exits) pin(exit.element, exit.at, 84);
     pin(label, room.product.at, 24);
     label.hidden = marker.hidden || !open;
   };
