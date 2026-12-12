@@ -2,7 +2,8 @@
 
 Abre blender/sala-360.blend (sem sobrescrever), troca móveis e decoração e grava
 blender/sala-360-nova.blend. Arquitetura, Estante Evidence, tapete, quadros,
-cortinas, pendente, materiais, luzes e câmeras ficam como estavam.
+cortinas, pendente, luzes e câmeras ficam como estavam; a nogueira passa
+a ser a mesma da cozinha.
 
 blender -b -Y --factory-startup --python-exit-code 1 --python tools/sala-360-nova.py -- --draft
 Sem --draft gera os arquivos de entrega em dist/teste-360/.
@@ -16,6 +17,7 @@ import tempfile
 
 import bpy
 from mathutils import Matrix, Vector
+import numpy as np
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--draft', action='store_true')
@@ -189,12 +191,75 @@ photo = bpy.data.objects['Foto']
 photo.data.lens = 23
 photo.rotation_euler = (Vector((-.68, 2.87, 1.08)) - photo.location).to_track_quat('-Z', 'Y').to_euler()
 
+# 6. Mesma nogueira da cozinha em toda a marcenaria e tapete sem o alaranjado.
+def box_blur(a, radius, axis):
+    """Média móvel num eixo, com bordas espelhadas (de cozinha-360.py)."""
+    pad = [(0, 0)] * a.ndim
+    pad[axis] = (radius + 1, radius)
+    total = np.cumsum(np.pad(a, pad, mode='reflect'), axis=axis, dtype=np.float64)
+    size = 2 * radius + 1
+    n = a.shape[axis]
+    upper = np.take(total, range(size, size + n), axis=axis)
+    lower = np.take(total, range(0, n), axis=axis)
+    return ((upper - lower) / size).astype(np.float32)
+
+
+def reference_walnut(color):
+    """Nogueira com o desenho dos veios das portas da foto da cozinha (cópia de cozinha-360.py)."""
+    photo = bpy.data.images.load(str(ROOT / 'dist' / 'assets' / 'visita' / 'cozinha.webp'))
+    w, h = photo.size
+    pixels = np.empty(w * h * 4, dtype=np.float32)
+    photo.pixels.foreach_get(pixels)
+    pixels = pixels.reshape(h, w, 4)[::-1, :, :3]
+    strips = []
+    for x0, x1 in ((.807, .903), (.916, .990)):
+        crop = pixels[int(.015 * h):int(.555 * h), int(x0 * w):int(x1 * w)] ** 2.2
+        light = box_blur(box_blur(crop, 45, 0), 28, 1)
+        strips.append(crop / np.maximum(light, 1e-4))
+    detail = np.rot90(np.concatenate(strips, axis=1))
+    albedo = np.clip(detail * np.array(color, dtype=np.float32), 0, 1) ** (1 / 2.2)
+    image = bpy.data.images.new('Nogueira da referência · cor', albedo.shape[1], albedo.shape[0], alpha=True)
+    rgba = np.ones((*albedo.shape[:2], 4), dtype=np.float32)
+    rgba[:, :, :3] = albedo
+    image.pixels.foreach_set(rgba.ravel())
+    image.update()
+    image.pack()
+    mat = bpy.data.materials['Nogueira acetinada'].copy()
+    mat.name = 'Nogueira da cozinha'
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    uv = nodes.new('ShaderNodeTexCoord')
+    mapping = nodes.new('ShaderNodeMapping')
+    mapping.inputs['Scale'].default_value = (1 / 1.80, 1 / 1.02, 1)
+    links.new(uv.outputs['UV'], mapping.inputs['Vector'])
+    tex = nodes.new('ShaderNodeTexImage')
+    tex.image = image
+    tex.extension = 'MIRROR'
+    links.new(mapping.outputs[0], tex.inputs['Vector'])
+    bsdf = next(n for n in nodes if n.type == 'BSDF_PRINCIPLED')
+    links.new(tex.outputs['Color'], bsdf.inputs['Base Color'])
+    return mat
+
+
+old_wood = [m for m in bpy.data.materials if m.name.startswith('Nogueira')]
+new_wood = reference_walnut((.210, .127, .092))
+print('Nogueira trocada em:', sorted(m.name for m in old_wood), flush=True)
+for mat in old_wood:
+    mat.user_remap(new_wood)
+
+rug = bpy.data.materials['Trama de juta'].node_tree
+base = next(n for n in rug.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Base Color']
+tone = rug.nodes.new('ShaderNodeHueSaturation')
+tone.inputs['Saturation'].default_value = .55
+tone.inputs['Value'].default_value = 1.08
+rug.links.new(base.links[0].from_socket, tone.inputs['Color'])
+rug.links.new(tone.outputs['Color'], base)
+
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / 'blender' / 'sala-360-nova.blend'),
                             compress=True)
 if args.only == 'montar':
     sys.exit(0)
 
-# 6. Render, com os mesmos ajustes de imagem da sala aprovada.
+# 7. Render, com os mesmos ajustes de imagem da sala aprovada.
 scene.render.engine = 'CYCLES'
 scene.cycles.use_denoising = True
 scene.render.resolution_percentage = 100
