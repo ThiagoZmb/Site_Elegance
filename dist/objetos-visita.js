@@ -4,7 +4,7 @@ const decoratedObjects = {
   0: { region: [.42,.05,.49,.68], switch: [.975,.5], hint: 'Use o interruptor na parede para acender ou apagar a luz da estante.' },
   1: {
     closed: [[.663,.042],[.797,.019],[.797,.828],[.663,.821]],
-    open: [[.834,.012],[.795,.061],[.795,.828],[.838,.90]],
+    open: [[.836,.012],[.795,.061],[.795,.828],[.836,.90]],
     handle: [[.035,.557],[.035,.628]], frame: [.05,.014], grip: [0,.545,.075,.64],
     // A foto "aberta" tem a própria porta na borda direita: estica uma coluna limpa das prateleiras.
     patches: [{from:[1286,20,7,815], to:[1292,20,42,815]}], hint: 'Puxe o puxador da folha direita da cristaleira.',
@@ -148,5 +148,8 @@ function paintDoor(canvas, photo, interior, object, amount) {
     }
   }
   const [fu,fv]=object.frame;
-  for (const strip of [[0,0,1,fv],[0,1-fv,1,1],[0,fv,fu,1-fv],[1-fu,fv,1,1-fv],object.grip]) paintPatch(strip);
+  // O recorte externo impede que a folga entre os triângulos vaze para fora da folha.
+  clip(destination, () => {
+    for (const strip of [[0,0,1,fv],[0,1-fv,1,1],[0,fv,fu,1-fv],[1-fu,fv,1,1-fv],object.grip]) paintPatch(strip);
+  });
 }
