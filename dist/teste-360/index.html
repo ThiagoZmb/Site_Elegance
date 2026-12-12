@@ -446,6 +446,10 @@ function start() {
     draw();
   }
   const active = new Map();
+  function distance() {
+    const [a,b] = active.values();
+    return Math.hypot(a.x-b.x,a.y-b.y);
+  }
   let grab = null;
   const viewNow = () => ({yaw, pitch, fov, aspect:canvas.clientWidth/canvas.clientHeight});
   function handleAt(event) {
