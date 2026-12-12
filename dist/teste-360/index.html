@@ -29,12 +29,31 @@ button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #ffc
 #label{position:absolute;transform:translate(-50%,calc(-100% - 26px));white-space:nowrap;background:#201913f5;border:1px solid #ecc89b;border-radius:6px;padding:8px 12px;pointer-events:none}
 #status{position:absolute;inset:50% 16px auto;text-align:center;pointer-events:none;text-shadow:0 1px 6px #000}
 [hidden]{display:none!important}
+#piece{position:absolute;z-index:2;left:clamp(12px,3vw,36px);bottom:96px;width:min(340px,calc(100% - 24px));background:#201913f2;border:1px solid #ecc89b;border-radius:10px;padding:12px 14px}
+#piece h2{font:400 20px Georgia,serif;margin:0;display:flex;justify-content:space-between;align-items:center}
+#piece h3{font-size:11px;letter-spacing:.12em;text-transform:uppercase;margin:10px 0 5px;font-weight:600}
+#piece [data-group]{display:flex;flex-wrap:wrap;gap:6px}
+#piece button{font-size:13px;min-height:36px;padding:6px 10px;display:inline-flex;align-items:center;gap:6px}
+#piece [data-group] button[aria-pressed="true"]{background:#ffe4b8;border-color:#ffe4b8;color:#201913;font-weight:600}
+#piece i{width:14px;height:14px;border-radius:50%;border:1px solid #fff9}
+#piece-open{width:100%;justify-content:center;margin-top:12px}
+.editing footer p{display:none}
 /* Celular: os ambientes viram uma faixa que rola de lado, sem cobrir o panorama. */
 @media (max-width:600px), (max-height:500px){
   #rooms{flex-wrap:nowrap;overflow-x:auto;pointer-events:auto;padding:3px;scrollbar-width:none}
   #rooms button{flex:none;min-width:0}
 }
+/* Tela pequena: o painel ocupa o rodapé e os ambientes saem da frente das portas. */
+@media (max-width:600px), (max-height:500px){
+  .editing footer,.editing #rooms{display:none}
+  #piece{bottom:12px;left:12px}
+  #piece h3{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #piece [data-group]{flex-wrap:nowrap;overflow-x:auto;margin-top:8px;scrollbar-width:none}
+  #piece [data-group] button{flex:none}
+  #piece-open{margin-top:8px}
+}
 @media (max-height:500px){
+  #piece{width:300px}
   header,footer{padding:10px 16px}
   h1{font-size:20px}
   #rooms{margin-top:6px}
@@ -57,6 +76,13 @@ button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #ffc
   <p id="status" role="status">Carregando panorama…</p>
   <button id="marker" type="button" hidden aria-label="Estante Evidence" aria-expanded="false" aria-controls="label">+</button>
   <span id="label" role="status" hidden>Estante Evidence</span>
+  <aside id="piece" hidden aria-label="Armário com portas de giro">
+    <h2>Portas de giro <button id="piece-close" type="button" aria-label="Fechar o painel">✕</button></h2>
+    <h3>Perfil</h3><div data-group="perfil" role="group" aria-label="Cor do perfil"></div>
+    <h3>Vidro</h3><div data-group="vidro" role="group" aria-label="Tipo de vidro"></div>
+    <h3>Luz</h3><div data-group="luz" role="group" aria-label="Luz do armário"></div>
+    <button id="piece-open" type="button">Abrir portas</button>
+  </aside>
   <footer>
     <p>Arraste para olhar. Use a roda do mouse ou a pinça para aproximar.</p>
     <nav aria-label="Visualização">
@@ -70,6 +96,7 @@ button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #ffc
 </main>
 <script src="portas-logica.js"></script>
 <script src="portas.js"></script>
+<script src="portas-painel.js"></script>
 <script>
 const tour = document.querySelector('#tour');
 const canvas = tour.querySelector('canvas');
@@ -138,11 +165,45 @@ let open = false;
 let loadPanorama = () => {};
 let draw = () => {};
 let portas = null;
-let doors = PortasLogica.createState();
+let painel = null;
+const panel = document.querySelector('#piece');
+let holding = () => {};
+
+function closePanel(focus = true) {
+  if (panel.hidden) return;
+  panel.hidden = true;
+  tour.classList.remove('editing');
+  if (focus) marker.focus({preventScroll:true});
+  draw();
+}
+
+function openPanel() {
+  panel.hidden = false;
+  tour.classList.add('editing');
+  open = false;
+  // Enquadra o armário fora de baixo do painel: acima dele em tela em pé, ao lado nas demais.
+  const tall = innerWidth < innerHeight;
+  yaw = tall ? .055 : -.22;
+  pitch = -.1;
+  fov = 1.16;
+  if (tall) {
+    // O armário (0,78 rad de altura, centro em -0,08) vai para a faixa entre o título e o painel.
+    const top = 60, bottom = panel.offsetTop, height = tour.clientHeight;
+    fov = Math.max(1, Math.min(1.58, .78*height/(bottom-top)));
+    pitch = -.08 - Math.atan((1-(top+bottom)/height)*Math.tan(fov/2));
+  }
+  painel.relabel();
+  draw();
+  panel.querySelector('#piece-close').focus({preventScroll:true});
+}
+let doors = globalThis.PortasLogica?.createState();
 
 function setRoom(name) {
+  painel?.stop();
+  holding();
+  closePanel(false);
   current = name;
-  doors = PortasLogica.createState();
+  doors = globalThis.PortasLogica?.createState();
   const room = rooms[name];
   [yaw, pitch] = room.view(innerWidth / innerHeight);
   fov = 1.16;
@@ -321,11 +382,13 @@ function start() {
     pin(marker, room.product.at, 24);
     for (const exit of exits) pin(exit.element, exit.at, 84);
     pin(label, room.product.at, 24);
+    if (!panel.hidden) marker.hidden = true;
     label.hidden = marker.hidden || !open;
   };
 
   try {
     portas = createPortas(gl);
+    painel = createPainelPortas({panel, portas, state:() => doors, redraw:() => draw(), close:closePanel});
     portas.load().then(() => draw()).catch(error => console.warn(error.message));
   } catch (error) {
     // Sem o armário interativo, a foto da cozinha já mostra as portas.
@@ -342,6 +405,20 @@ function start() {
     draw();
   }
   const active = new Map();
+  let press = null;
+  holding = () => {
+    if (!press) return;
+    clearTimeout(press.timer);
+    if (press.held) painel.stop();
+    press = null;
+  };
+  function doorUnder(event) {
+    if (!rooms[current].piece || !portas?.ready || !ready) return null;
+    const box = canvas.getBoundingClientRect();
+    return PortasLogica.hitDoor((event.clientX-box.left)/box.width*2-1, 1-(event.clientY-box.top)/box.height*2,
+      {yaw, pitch, fov, aspect:box.width/box.height}, doors.angle);
+  }
+  addEventListener('blur',() => holding());
   function distance() {
     const [a,b] = active.values();
     return Math.hypot(a.x-b.x,a.y-b.y);
@@ -350,10 +427,21 @@ function start() {
     if (active.size === 2 || event.button !== 0) return;
     canvas.setPointerCapture(event.pointerId);
     active.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    if (active.size > 1) { holding(); return; }
+    const side = doorUnder(event);
+    if (side === null) return;
+    const started = {id:event.pointerId, x:event.clientX, y:event.clientY, held:false};
+    started.timer = setTimeout(() => { started.held = true; painel.hold(side); }, 200);
+    press = started;
   });
   canvas.addEventListener('pointermove', event => {
     const last = active.get(event.pointerId);
     if (!last) return;
+    if (press && press.id === event.pointerId) {
+      if (press.held) return;
+      if (Math.hypot(event.clientX-press.x, event.clientY-press.y) <= 8) return;
+      holding();
+    }
     const before = active.size === 2 ? distance() : 0;
     active.set(event.pointerId,{x:event.clientX,y:event.clientY});
     if (active.size === 2) {
@@ -364,7 +452,10 @@ function start() {
     }
   });
   for (const type of ['pointerup','pointercancel','lostpointercapture']) {
-    canvas.addEventListener(type,event => active.delete(event.pointerId));
+    canvas.addEventListener(type,event => {
+      if (press && press.id === event.pointerId) holding();
+      active.delete(event.pointerId);
+    });
   }
   canvas.addEventListener('wheel',event => {
     event.preventDefault();
@@ -388,6 +479,7 @@ function start() {
   });
   canvas.addEventListener('webglcontextrestored',() => location.reload());
   marker.addEventListener('click',() => {
+    if (rooms[current].piece && portas?.ready) { openPanel(); return; }
     open = !open;
     marker.setAttribute('aria-expanded',String(open));
     marker.textContent = open ? '−' : '+';
@@ -406,6 +498,7 @@ function showPhotos() {
   ready = false;
   draw = () => {};
   marker.hidden = label.hidden = true;
+  closePanel(false);
   for (const exit of exits) exit.element.hidden = true;
   loadPanorama = () => {
     photo.src = current + '-foto.webp';
