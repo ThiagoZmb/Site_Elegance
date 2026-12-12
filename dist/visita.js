@@ -80,7 +80,14 @@ function arrange() {
   const base = Math.max(w / photo.naturalWidth, h / photo.naturalHeight);
   const imageW = photo.naturalWidth * base * zoom;
   const imageH = photo.naturalHeight * base * zoom;
-  const focalX = productZoom ? scene.point[0] : mobile.matches ? scene.point[0] : .5;
+  let focalX = productZoom ? scene.point[0] : mobile.matches ? scene.point[0] : .5;
+  const object = decoratedObjects[current];
+  if (object && !productZoom) {
+    // Em tela estreita, desloca só o bastante para o puxador ou o interruptor aparecer.
+    const target = object.closed ? handlePoints(object, 0)[0][0] : object.switch[0];
+    const reach = Math.max(0, w / 2 - 34) / imageW;
+    focalX = clamp(focalX, target - reach, target + reach);
+  }
   const focalY = productZoom ? scene.point[1] : .5;
   const anchorX = productZoom && !mobile.matches ? (scene.point[0] > .53 ? .65 : .35) : .5;
   const anchorY = productZoom && mobile.matches ? .27 : .5;
@@ -243,18 +250,22 @@ function showObject() {
   if (object.closed) {
     doorCanvas.hidden = doorHandle.hidden = false;
     doorHandle.setAttribute('aria-label', `Abertura · ${products[current].name}`);
-    doorHandle.setAttribute('aria-orientation', object.axis === 'x' ? 'horizontal' : 'vertical');
+    const [start, end] = [0, 1].map(amount => handlePoints(object, amount)[0]);
+    doorHandle.setAttribute('aria-orientation', Math.abs(end[0]-start[0]) > Math.abs(end[1]-start[1]) ? 'horizontal' : 'vertical');
     refreshDoor();
   } else {
     lightTarget.hidden = false;
-    placeTarget(lightTarget, object.region);
+    placeTarget(lightTarget, [...object.switch, 0, 0]);
     refreshLight();
   }
 }
 
 function refreshLight() {
   alternate.classList.toggle('is-active', operating);
-  lightTarget.setAttribute('aria-label', tourOperations[current][Number(operating)]);
+  // Interruptor: ligado é o estado da foto original; `operating` mostra a foto com a luz trocada.
+  const lit = !operating;
+  lightTarget.setAttribute('aria-label', `Luz · ${products[current].name}`);
+  lightTarget.setAttribute('aria-checked', String(lit));
   lightTarget.setAttribute('title', tourOperations[current][Number(operating)]);
   const scene = scenes[current];
   photo.alt = operating ? `${scene.alt} ${scene.state}` : scene.alt;
@@ -263,11 +274,10 @@ function refreshLight() {
 function refreshDoor() {
   const object = decoratedObjects[current];
   const amount = amounts[current];
-  const points = doorCorners(object,amount);
+  const points = handlePoints(object,amount);
   const xs=points.map(point=>point[0]), ys=points.map(point=>point[1]);
-  const left=Math.min(...xs), top=Math.min(...ys);
-  const width=Math.max(.025,Math.max(...xs)-left), height=Math.max(.035,Math.max(...ys)-top);
-  placeTarget(doorHandle,[left,top,width,height]);
+  // O alvo é só o puxador (o CSS garante um tamanho mínimo para o dedo).
+  placeTarget(doorHandle,[(xs[0]+xs[1])/2,(ys[0]+ys[1])/2,Math.abs(xs[1]-xs[0]),Math.abs(ys[1]-ys[0])]);
   doorHandle.setAttribute('aria-valuenow', String(Math.round(amount*100)));
   doorHandle.setAttribute('aria-valuetext', `${Math.round(amount*100)}% aberta`);
   doorHandle.title = object.hint;
@@ -298,15 +308,16 @@ doorHandle.addEventListener('pointerdown', event => {
   const object = decoratedObjects[current];
   event.preventDefault();
   doorHandle.focus({preventScroll:true});
-  const horizontal = object.axis === 'x';
-  doorDrag = { id:event.pointerId, index:current, start:horizontal ? event.clientX : event.clientY,
-    horizontal, distance:object.travel*(horizontal ? layout.imageW : layout.imageH), amount:amounts[current] };
+  // O caminho do puxador, em pixels: a folha acompanha o ponteiro ao longo dele.
+  const [from, to] = [0, 1].map(amount => handlePoints(object, amount)[0]);
+  doorDrag = { id:event.pointerId, index:current, x:event.clientX, y:event.clientY,
+    dx:(to[0]-from[0])*layout.imageW, dy:(to[1]-from[1])*layout.imageH, amount:amounts[current] };
   doorHandle.setPointerCapture(event.pointerId);
 });
 doorHandle.addEventListener('pointermove', event => {
   if (doorDrag?.id !== event.pointerId || doorDrag.index !== current) return;
-  const value = doorDrag.horizontal ? event.clientX : event.clientY;
-  amounts[current] = clamp(doorDrag.amount + (value-doorDrag.start)/doorDrag.distance,0,1);
+  const {x, y, dx, dy, amount} = doorDrag;
+  amounts[current] = clamp(amount + ((event.clientX-x)*dx + (event.clientY-y)*dy) / (dx*dx + dy*dy),0,1);
   refreshDoor();
 });
 doorHandle.addEventListener('lostpointercapture', event => {

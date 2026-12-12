@@ -38,6 +38,14 @@ button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #ffc
 #piece i{width:14px;height:14px;border-radius:50%;border:1px solid #fff9}
 #piece-open{width:100%;justify-content:center;margin-top:12px}
 .editing footer p{display:none}
+/* Destaque do puxador: acende com o mouse em cima. Em telas de toque fica sempre visível, mais fraco. */
+.grip{position:absolute;width:16px;margin:0 0 0 -8px;border-radius:8px;border:2px solid #ffd58a;box-shadow:0 0 12px 3px #ffc56dcc,inset 0 0 8px #ffe4b8aa;transform-origin:50% 0;pointer-events:none;opacity:0;transition:opacity .15s}
+.grip.hot{opacity:1}
+@media (hover:none){.grip{opacity:.55}}
+#switch{position:absolute;transform:translate(-50%,-50%);width:38px;height:56px;padding:6px;background:#efe9df;border:1px solid #fff;border-radius:7px;box-shadow:0 2px 8px #0008}
+#switch i{display:block;width:100%;height:100%;border-radius:4px;background:linear-gradient(#fdfbf7 0 50%,#cfc6b8);box-shadow:inset 0 -3px 0 #0003,0 0 0 1px #0002}
+#switch[aria-checked="false"] i{background:linear-gradient(#cfc6b8 50%,#fdfbf7 0);box-shadow:inset 0 3px 0 #0003,0 0 0 1px #0002}
+#switch[aria-checked="true"]::after{content:'';position:absolute;top:9px;left:50%;margin-left:-3px;width:6px;height:6px;border-radius:50%;background:#e8920f;box-shadow:0 0 6px #ffb340}
 /* Celular: os ambientes viram uma faixa que rola de lado, sem cobrir o panorama. */
 @media (max-width:600px), (max-height:500px){
   #rooms{flex-wrap:nowrap;overflow-x:auto;pointer-events:auto;padding:3px;scrollbar-width:none}
@@ -76,6 +84,9 @@ button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #ffc
   <p id="status" role="status">Carregando panorama…</p>
   <button id="marker" type="button" hidden aria-label="Estante Evidence" aria-expanded="false" aria-controls="label">+</button>
   <span id="label" role="status" hidden>Estante Evidence</span>
+  <div class="grip" aria-hidden="true" hidden></div>
+  <div class="grip" aria-hidden="true" hidden></div>
+  <button id="switch" type="button" role="switch" aria-checked="true" aria-label="Luz do armário" title="Luz do armário" hidden><i></i></button>
   <aside id="piece" hidden aria-label="Armário com portas de giro">
     <h2>Portas de giro <button id="piece-close" type="button" aria-label="Fechar o painel">✕</button></h2>
     <h3>Perfil</h3><div data-group="perfil" role="group" aria-label="Cor do perfil"></div>
@@ -84,7 +95,7 @@ button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #ffc
     <button id="piece-open" type="button">Abrir portas</button>
   </aside>
   <footer>
-    <p>Arraste para olhar. Use a roda do mouse ou a pinça para aproximar.</p>
+    <p id="hint">Arraste para olhar. Use a roda do mouse ou a pinça para aproximar.</p>
     <nav aria-label="Visualização">
       <button id="zoom-out" type="button" aria-label="Afastar">−</button>
       <button id="zoom-in" type="button" aria-label="Aproximar">+</button>
@@ -116,7 +127,7 @@ const rooms = {
              {to:['corredor'], at:[-2.4,-.08]}],
          // Em telas estreitas a vista inicial se aproxima do produto.
          view:aspect => [.24 - .29*Math.min(1,aspect), -.08]},
-  cozinha: {name:'Cozinha', article:'da cozinha', dest:'a cozinha', product:{name:'Portas de giro', at:[.06,-.04]}, piece:'giro',
+  cozinha: {name:'Cozinha', article:'da cozinha', dest:'a cozinha', product:{name:'Portas de giro', at:[.06,.1]}, piece:'giro',
             go:[{to:['sala'], at:[-2.5,-.2]}],
             view:aspect => [.06 - .42*Math.min(1,aspect), -.08]},
   varanda: {name:'Varanda', article:'da varanda', dest:'a varanda', product:{name:'Esquadria de correr', at:[1.34,-.18]},
@@ -167,7 +178,11 @@ let draw = () => {};
 let portas = null;
 let painel = null;
 const panel = document.querySelector('#piece');
-let holding = () => {};
+let release = () => {};
+const lightSwitch = document.querySelector('#switch');
+const grips = [...document.querySelectorAll('.grip')];
+const hint = document.querySelector('#hint');
+const lookHint = hint.textContent;
 
 function closePanel(focus = true) {
   if (panel.hidden) return;
@@ -205,8 +220,10 @@ let doors = globalThis.PortasLogica?.createState();
 
 function setRoom(name) {
   painel?.stop();
-  holding();
+  release();
   closePanel(false);
+  lightSwitch.hidden = true;
+  for (const grip of grips) grip.hidden = true;
   current = name;
   doors = globalThis.PortasLogica?.createState();
   const room = rooms[name];
@@ -226,6 +243,7 @@ function setRoom(name) {
   marker.setAttribute('aria-label', room.product.name);
   marker.setAttribute('aria-expanded', 'false');
   marker.setAttribute('aria-controls', 'label');
+  hint.textContent = room.piece ? 'Arraste para olhar. Puxe o puxador para abrir a porta.' : lookHint;
   marker.textContent = '+';
   label.textContent = room.product.name;
   for (const exit of exits) exit.element.remove();
@@ -390,11 +408,28 @@ function start() {
     pin(label, room.product.at, 24);
     if (!panel.hidden) marker.hidden = true;
     label.hidden = marker.hidden || !open;
+    const piece = Boolean(room.piece && portas?.ready);
+    if (piece) {
+      const [x, y, z] = PortasLogica.toViewer(PortasLogica.SWITCH);
+      pin(lightSwitch, [Math.atan2(x, z), Math.atan2(y, Math.hypot(x, z))], 24);
+    } else lightSwitch.hidden = true;
+    grips.forEach((grip, side) => {
+      // O puxador na tela: uma cápsula sobre a vareta projetada.
+      const ends = piece ? [1.235, .965].map(z => PortasLogica.project(
+        PortasLogica.handlePoint(side, doors.angle[side], z), {yaw, pitch, fov, aspect:width/height})) : [];
+      grip.hidden = !piece || ends.some(p => p.front <= .05);
+      if (grip.hidden) return;
+      const [top, bottom] = ends.map(p => [(p.x+1)/2*width, (1-p.y)/2*height]);
+      grip.style.left = top[0]+'px';
+      grip.style.top = top[1]+'px';
+      grip.style.height = Math.hypot(bottom[0]-top[0], bottom[1]-top[1])+'px';
+      grip.style.transform = 'rotate('+Math.atan2(top[0]-bottom[0], bottom[1]-top[1])+'rad)';
+    });
   };
 
   try {
     portas = createPortas(gl);
-    painel = createPainelPortas({panel, portas, state:() => doors, redraw:() => draw(), close:closePanel});
+    painel = createPainelPortas({panel, portas, state:() => doors, redraw:() => draw(), close:closePanel, lightSwitch});
     portas.load().then(() => draw()).catch(error => console.warn(error.message));
   } catch (error) {
     // Sem o armário interativo, a foto da cozinha já mostra as portas.
@@ -411,44 +446,54 @@ function start() {
     draw();
   }
   const active = new Map();
-  let press = null;
-  holding = () => {
-    if (!press) return;
-    clearTimeout(press.timer);
-    if (press.held) painel.stop();
-    press = null;
-  };
-  function doorUnder(event) {
+  let grab = null;
+  const viewNow = () => ({yaw, pitch, fov, aspect:canvas.clientWidth/canvas.clientHeight});
+  function handleAt(event) {
     if (!rooms[current].piece || !portas?.ready || !ready) return null;
     const box = canvas.getBoundingClientRect();
-    return PortasLogica.hitDoor((event.clientX-box.left)/box.width*2-1, 1-(event.clientY-box.top)/box.height*2,
-      {yaw, pitch, fov, aspect:box.width/box.height}, doors.angle);
+    return PortasLogica.hitHandle([event.clientX-box.left, event.clientY-box.top], viewNow(), doors.angle,
+      [box.width, box.height], event.pointerType === 'touch' ? 28 : 16);
   }
-  addEventListener('blur',() => holding());
-  function distance() {
-    const [a,b] = active.values();
-    return Math.hypot(a.x-b.x,a.y-b.y);
+  function ndc(event) {
+    const box = canvas.getBoundingClientRect();
+    return {x:(event.clientX-box.left)/box.width*2-1, y:1-(event.clientY-box.top)/box.height*2};
   }
+  function light(side) {
+    grips.forEach((grip, index) => grip.classList.toggle('hot', index === side));
+    canvas.style.cursor = side === null ? '' : grab ? 'grabbing' : 'grab';
+  }
+  release = () => {
+    grab = null;
+    light(null);
+  };
+  canvas.addEventListener('pointerleave',() => { if (!grab) light(null); });
+  addEventListener('blur',() => release());
   canvas.addEventListener('pointerdown', event => {
     if (active.size === 2 || event.button !== 0) return;
     canvas.setPointerCapture(event.pointerId);
     active.set(event.pointerId,{x:event.clientX,y:event.clientY});
-    if (active.size > 1) { holding(); return; }
-    const side = doorUnder(event);
-    if (side === null) return;
-    const started = {id:event.pointerId, x:event.clientX, y:event.clientY, held:false};
-    started.timer = setTimeout(() => { started.held = true; painel.hold(side); }, 200);
-    press = started;
+    if (active.size > 1) { release(); return; }
+    const hit = handleAt(event);
+    if (!hit) return;
+    painel.stop();
+    const at = ndc(event);
+    const handle = PortasLogica.project(PortasLogica.handlePoint(hit.side, doors.angle[hit.side], hit.z), viewNow());
+    grab = {id:event.pointerId, side:hit.side, z:hit.z, dx:at.x-handle.x, dy:at.y-handle.y};
+    light(hit.side);
   });
   canvas.addEventListener('pointermove', event => {
     const last = active.get(event.pointerId);
-    if (!last) return;
-    if (press && press.id === event.pointerId) {
-      if (press.held || Math.hypot(event.clientX-press.x, event.clientY-press.y) <= 8) {
-        active.set(event.pointerId,{x:event.clientX,y:event.clientY});
-        return;
-      }
-      holding();
+    if (!last) {
+      if (active.size === 0 && event.pointerType === 'mouse') light(handleAt(event)?.side ?? null);
+      return;
+    }
+    if (grab && grab.id === event.pointerId) {
+      const at = ndc(event);
+      doors.angle[grab.side] = PortasLogica.dragAngle(grab.side, {x:at.x-grab.dx, y:at.y-grab.dy}, grab.z, viewNow());
+      active.set(event.pointerId,{x:event.clientX,y:event.clientY});
+      painel.relabel();
+      draw();
+      return;
     }
     const before = active.size === 2 ? distance() : 0;
     active.set(event.pointerId,{x:event.clientX,y:event.clientY});
@@ -461,7 +506,7 @@ function start() {
   });
   for (const type of ['pointerup','pointercancel','lostpointercapture']) {
     canvas.addEventListener(type,event => {
-      if (press && press.id === event.pointerId) holding();
+      if (grab && grab.id === event.pointerId) release();
       active.delete(event.pointerId);
     });
   }
@@ -509,7 +554,9 @@ function showPhotos() {
   ready = false;
   draw = () => {};
   marker.hidden = label.hidden = true;
-  holding();
+  release();
+  lightSwitch.hidden = true;
+  for (const grip of grips) grip.hidden = true;
   painel?.stop();
   closePanel(false);
   for (const exit of exits) exit.element.hidden = true;

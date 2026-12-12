@@ -1,22 +1,22 @@
 'use strict';
 
 const decoratedObjects = {
-  0: { region: [.42,.05,.49,.68], hint: 'Toque na estante para acender ou apagar a luz.' },
+  0: { region: [.42,.05,.49,.68], switch: [.975,.5], hint: 'Use o interruptor na parede para acender ou apagar a luz da estante.' },
   1: {
     closed: [[.663,.042],[.797,.019],[.797,.828],[.663,.821]],
     open: [[.834,.012],[.795,.061],[.795,.828],[.838,.90]],
-    axis: 'x', travel: .152, hint: 'Segure a folha direita da cristaleira e arraste para o lado.',
+    handle: [[.035,.557],[.035,.628]], hint: 'Puxe o puxador da folha direita da cristaleira.',
   },
   2: {
     closed: [[.215,.015],[.425,.045],[.425,.827],[.215,.854]],
     open: [[.424,.046],[.601,.068],[.599,.806],[.424,.825]],
-    axis: 'x', travel: .209, transparent: true, hint: 'Segure a folha esquerda e arraste para a direita. Arraste de volta para fechar.',
+    handle: [[.06,.52],[.06,.63]], transparent: true, hint: 'Puxe o puxador da folha esquerda para a direita. Puxe de volta para fechar.',
   },
-  3: { region: [.435,.026,.309,.498], hint: 'Toque no espelho para acender ou apagar a luz.' },
+  3: { region: [.435,.026,.309,.498], switch: [.795,.47], hint: 'Use o interruptor na parede para acender ou apagar a luz do espelho.' },
   4: {
     closed: [[.359,.112],[.841,.109],[.842,.341],[.36,.34]],
     open: [[.343,.058],[.835,.058],[.867,.164],[.326,.164]],
-    axis: 'y', travel: -.18, hint: 'Segure a frente do armário e arraste para cima. Arraste para baixo para fechar.',
+    handle: [[.45,.93],[.535,.93]], hint: 'Puxe o puxador para cima. Puxe para baixo para fechar.',
   },
 };
 
@@ -25,6 +25,13 @@ function doorCorners(object, amount) {
     x+(object.open[i][0]-x)*amount,
     y+(object.open[i][1]-y)*amount,
   ]);
+}
+
+// Pontas do puxador na foto. `handle` é dado em (u, v) dentro da folha: u da esquerda, v de cima.
+function handlePoints(object, amount) {
+  const [topLeft, topRight, bottomRight, bottomLeft] = doorCorners(object, amount);
+  const mix = (a, b, t) => [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t];
+  return object.handle.map(([u,v]) => mix(mix(topLeft,topRight,u), mix(bottomLeft,bottomRight,u), v));
 }
 
 function polygonPath(ctx, points) {

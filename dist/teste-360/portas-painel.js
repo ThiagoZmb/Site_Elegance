@@ -1,16 +1,15 @@
-// Painel de acabamentos e movimento das portas (segurar ou botão).
-globalThis.createPainelPortas = ({panel, portas, state, redraw, close}) => {
+// Painel de acabamentos, interruptor e botão de abrir as portas.
+globalThis.createPainelPortas = ({panel, portas, state, redraw, close, lightSwitch}) => {
   const L = PortasLogica;
   const open = panel.querySelector('#piece-open');
   const srgb = color => `rgb(${color.map(c => Math.round(255 * c ** (1 / 2.2))).join(',')})`;
-  let frame = 0, held = null;
+  let frame = 0, lastLight = 'quente';
+  const choices = {};
 
   const relabel = () => { open.textContent = L.toggleTarget(state()) ? 'Abrir portas' : 'Fechar portas'; };
 
   function stop() {
     cancelAnimationFrame(frame);
-    if (held !== null) L.release(state(), held);
-    held = null;
     relabel();
   }
 
@@ -27,12 +26,6 @@ globalThis.createPainelPortas = ({panel, portas, state, redraw, close}) => {
     frame = requestAnimationFrame(tick);
   }
 
-  function hold(side) {
-    stop();
-    held = side;
-    animate(seconds => { L.hold(state(), side, seconds); return true; });
-  }
-
   function toggle() {
     stop();
     const doors = state(), target = L.toggleTarget(doors);
@@ -42,15 +35,25 @@ globalThis.createPainelPortas = ({panel, portas, state, redraw, close}) => {
       doors.angle.forEach((angle, side) => {
         doors.angle[side] = angle + Math.max(-amount, Math.min(amount, target - angle));
       });
-      const moving = doors.angle.some(angle => Math.abs(angle - target) > 1e-6);
-      if (!moving) { L.release(doors, 0); L.release(doors, 1); }
-      return moving;
+      return doors.angle.some(angle => Math.abs(angle - target) > 1e-6);
     });
+  }
+
+  // Painel e interruptor mostram sempre o mesmo estado.
+  function setFinish(kind, id) {
+    portas.finish[kind] = id;
+    for (const [value, button] of Object.entries(choices[kind])) button.setAttribute('aria-pressed', String(value === id));
+    if (kind === 'luz') {
+      if (id !== 'desligada') lastLight = id;
+      lightSwitch.setAttribute('aria-checked', String(id !== 'desligada'));
+    }
+    redraw();
   }
 
   for (const [kind, items] of Object.entries(L.FINISHES)) {
     const group = panel.querySelector(`[data-group="${kind}"]`);
-    const buttons = items.map(item => {
+    choices[kind] = {};
+    for (const item of items) {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset[kind] = item.id;
@@ -63,18 +66,15 @@ globalThis.createPainelPortas = ({panel, portas, state, redraw, close}) => {
       }
       button.append(item.name);
       button.setAttribute('aria-pressed', String(portas.finish[kind] === item.id));
-      button.addEventListener('click', () => {
-        portas.finish[kind] = item.id;
-        for (const other of buttons) other.setAttribute('aria-pressed', String(other === button));
-        redraw();
-      });
+      button.addEventListener('click', () => setFinish(kind, item.id));
+      choices[kind][item.id] = button;
       group.append(button);
-      return button;
-    });
+    }
   }
+  lightSwitch.addEventListener('click', () => setFinish('luz', portas.finish.luz === 'desligada' ? lastLight : 'desligada'));
   open.addEventListener('click', toggle);
   panel.querySelector('#piece-close').addEventListener('click', close);
   panel.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
 
-  return {hold, stop, relabel};
+  return {stop, relabel};
 };

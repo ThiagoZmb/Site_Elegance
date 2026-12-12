@@ -37,6 +37,9 @@ globalThis.PortasLogica = (() => {
   };
   const DEFAULTS = {perfil: 'bronze', vidro: 'fume-bronze', luz: 'quente'};
 
+  // Interruptor da luz do armário, no pilar de nogueira à esquerda das portas.
+  const SWITCH = [-.645, 3.73, 1.15];
+
   // Para o referencial do visualizador: x à direita, y para cima, z à frente.
   const toViewer = ([x, y, z]) => [x - CAMERA[0], z - CAMERA[2], y - CAMERA[1]];
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -65,39 +68,47 @@ globalThis.PortasLogica = (() => {
     return [hinge + dx * c + dy * s, HINGE_Y - dx * s + dy * c, z];
   }
 
-  function inside(x, y, polygon) {
-    let result = false;
-    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-      const a = polygon[i], b = polygon[j];
-      if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) result = !result;
-    }
-    return result;
-  }
+  // Puxadores (mesma posição de swing_doors): vareta junto ao encontro das folhas.
+  const HANDLE_Z = [.965, 1.235], HANDLE_Y = 3.7025;
+  const handleX = side => side === 0 ? DOORS[0].x[1] - .013 : DOORS[1].x[0] + .013;
+  const handlePoint = (side, angle, z) => toViewer(swing(side, angle, [handleX(side), HANDLE_Y, z]));
 
-  function hitDoor(x, y, view, angles) {
-    let found = null, nearest = Infinity;
-    DOORS.forEach((door, side) => {
-      const corners = [[door.x[0], CAB_Z[0]], [door.x[1], CAB_Z[0]], [door.x[1], CAB_Z[1]], [door.x[0], CAB_Z[1]]]
-        .map(([cx, cz]) => toViewer(swing(side, angles[side], [cx, FRONT, cz])));
-      const screen = corners.map(corner => project(corner, view));
-      if (screen.some(p => p.front <= .05) || !inside(x, y, screen)) return;
-      const depth = corners.reduce((sum, p) => sum + Math.hypot(...p), 0);
-      if (depth < nearest) { nearest = depth; found = side; }
-    });
+  // Puxador sob o ponteiro (em pixels): devolve a folha e a altura agarrada, ou null.
+  function hitHandle([px, py], view, angles, [width, height], radius) {
+    let found = null, best = radius;
+    for (const side of [0, 1]) {
+      const ends = HANDLE_Z.map(z => project(handlePoint(side, angles[side], z), view));
+      if (ends.some(p => p.front <= .05)) continue;
+      const [a, b] = ends.map(p => [(p.x + 1) / 2 * width, (1 - p.y) / 2 * height]);
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+      const distance = Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy);
+      if (distance <= best) { best = distance; found = {side, z: HANDLE_Z[0] + t * (HANDLE_Z[1] - HANDLE_Z[0])}; }
+    }
     return found;
   }
 
-  const createState = () => ({angle: [0, 0], dir: [1, 1]});
-  function hold(state, side, seconds) {
-    state.angle[side] = Math.max(0, Math.min(MAX, state.angle[side] + state.dir[side] * SPEED * seconds));
+  // Ângulo que leva o puxador mais perto do ponto {x, y} (NDC): a porta acompanha o mouse.
+  function dragAngle(side, target, z, view) {
+    const {aspect} = view;
+    const distance = angle => {
+      const p = project(handlePoint(side, angle, z), view);
+      return p.front <= .05 ? Infinity : Math.hypot((p.x - target.x) * aspect, p.y - target.y);
+    };
+    let best = 0, step = MAX / 100;
+    for (let i = 1; i <= 100; i++) if (distance(i * step) < distance(best)) best = i * step;
+    for (let i = 0; i < 6; i++) {
+      step /= 2;
+      for (const angle of [best - step, best + step]) {
+        if (angle >= 0 && angle <= MAX && distance(angle) < distance(best)) best = angle;
+      }
+    }
+    return best;
   }
-  // O sentido só inverte ao soltar, para a porta não voltar sozinha no fim do curso.
-  function release(state, side) {
-    if (state.angle[side] >= MAX) state.dir[side] = -1;
-    else if (state.angle[side] <= 0) state.dir[side] = 1;
-  }
+
+  const createState = () => ({angle: [0, 0], grip: null});
   const toggleTarget = state => state.angle.every(a => a >= MAX - 1e-6) ? 0 : MAX;
 
-  return {CAMERA, CAB_X, CAB_Z, PROFILE, FRONT, BACK, HINGE_Y, DOORS, RECT, MAX, SPEED, FINISHES, DEFAULTS,
-    toViewer, basis, project, swing, hitDoor, createState, hold, release, toggleTarget};
+  return {SWITCH, CAMERA, CAB_X, CAB_Z, PROFILE, FRONT, BACK, HINGE_Y, DOORS, RECT, MAX, SPEED, FINISHES, DEFAULTS,
+    toViewer, basis, project, swing, handlePoint, hitHandle, dragAngle, createState, toggleTarget};
 })();
