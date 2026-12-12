@@ -164,8 +164,11 @@ globalThis.createPortas = gl => {
     gl.bindTexture(gl.TEXTURE_2D, result);
     for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, axis, gl.CLAMP_TO_EDGE);
     for (const filter of [gl.TEXTURE_MAG_FILTER, gl.TEXTURE_MIN_FILTER]) gl.texParameteri(gl.TEXTURE_2D, filter, gl.LINEAR);
+    gl.getError();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
+    const failed = gl.getError() !== gl.NO_ERROR;
     gl.activeTexture(gl.TEXTURE0);
+    if (failed) throw Error('Recorte não pôde ser carregado na placa de vídeo.');
     return result;
   }
 
@@ -177,7 +180,10 @@ globalThis.createPortas = gl => {
     load() {
       loading ||= Promise.all(L.FINISHES.luz.map(light => new Promise((resolve, reject) => {
         const image = new Image();
-        image.onload = () => { textures[light.id] = texture(image); resolve(); };
+        image.onload = () => {
+          try { textures[light.id] = texture(image); resolve(); }
+          catch (error) { reject(error); }
+        };
         image.onerror = () => reject(Error('Recorte indisponível: ' + light.file));
         image.src = light.file;
       }))).then(() => { portas.ready = true; });

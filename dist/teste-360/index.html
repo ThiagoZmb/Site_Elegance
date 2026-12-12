@@ -173,14 +173,22 @@ function closePanel(focus = true) {
   if (panel.hidden) return;
   panel.hidden = true;
   tour.classList.remove('editing');
-  if (focus) marker.focus({preventScroll:true});
   draw();
+  if (focus) (marker.hidden ? canvas : marker).focus({preventScroll:true});
 }
 
 function openPanel() {
   panel.hidden = false;
   tour.classList.add('editing');
   open = false;
+  marker.setAttribute('aria-controls','piece');
+  frameCabinet();
+  painel.relabel();
+  draw();
+  panel.querySelector('#piece-close').focus({preventScroll:true});
+}
+
+function frameCabinet() {
   // Enquadra o armário fora de baixo do painel: acima dele em tela em pé, ao lado nas demais.
   const tall = innerWidth < innerHeight;
   yaw = tall ? .055 : -.22;
@@ -192,9 +200,6 @@ function openPanel() {
     fov = Math.max(1, Math.min(1.58, .78*height/(bottom-top)));
     pitch = -.08 - Math.atan((1-(top+bottom)/height)*Math.tan(fov/2));
   }
-  painel.relabel();
-  draw();
-  panel.querySelector('#piece-close').focus({preventScroll:true});
 }
 let doors = globalThis.PortasLogica?.createState();
 
@@ -220,6 +225,7 @@ function setRoom(name) {
   }
   marker.setAttribute('aria-label', room.product.name);
   marker.setAttribute('aria-expanded', 'false');
+  marker.setAttribute('aria-controls', 'label');
   marker.textContent = '+';
   label.textContent = room.product.name;
   for (const exit of exits) exit.element.remove();
@@ -438,8 +444,10 @@ function start() {
     const last = active.get(event.pointerId);
     if (!last) return;
     if (press && press.id === event.pointerId) {
-      if (press.held) return;
-      if (Math.hypot(event.clientX-press.x, event.clientY-press.y) <= 8) return;
+      if (press.held || Math.hypot(event.clientX-press.x, event.clientY-press.y) <= 8) {
+        active.set(event.pointerId,{x:event.clientX,y:event.clientY});
+        return;
+      }
       holding();
     }
     const before = active.size === 2 ? distance() : 0;
@@ -485,7 +493,10 @@ function start() {
     marker.textContent = open ? '−' : '+';
     draw();
   });
-  new ResizeObserver(() => draw()).observe(canvas);
+  new ResizeObserver(() => {
+    if (!panel.hidden) frameCabinet();
+    draw();
+  }).observe(canvas);
   setRoom(current);
 }
 
@@ -498,6 +509,8 @@ function showPhotos() {
   ready = false;
   draw = () => {};
   marker.hidden = label.hidden = true;
+  holding();
+  painel?.stop();
   closePanel(false);
   for (const exit of exits) exit.element.hidden = true;
   loadPanorama = () => {
