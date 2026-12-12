@@ -3,12 +3,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sala 360° | Elegance Alumínio</title>
+<meta name="description" content="Passeio 360° por um apartamento com portas e painéis de alumínio da Elegance, em Vila Velha, Espírito Santo.">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#1a1714;color:#fff9ee;font:15px system-ui,sans-serif}
 main{position:relative;height:100dvh;overflow:hidden;isolation:isolate}
 canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 canvas:active{cursor:grabbing}
+#fallback{display:block;width:100%;height:100%;object-fit:contain}
+.back{display:inline-block;margin-left:12px;padding:4px 10px;font-size:13px}
 header,footer{position:absolute;left:0;right:0;padding:clamp(16px,3vw,36px);pointer-events:none}
 header{top:0;background:linear-gradient(#16120ed9,transparent)}
 h1{font:400 clamp(26px,4vw,48px) Georgia,serif;margin:4px 0 0}
@@ -26,6 +29,18 @@ button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #ffc
 #label{position:absolute;transform:translate(-50%,calc(-100% - 26px));white-space:nowrap;background:#201913f5;border:1px solid #ecc89b;border-radius:6px;padding:8px 12px;pointer-events:none}
 #status{position:absolute;inset:50% 16px auto;text-align:center;pointer-events:none;text-shadow:0 1px 6px #000}
 [hidden]{display:none!important}
+/* Celular: os ambientes viram uma faixa que rola de lado, sem cobrir o panorama. */
+@media (max-width:600px), (max-height:500px){
+  #rooms{flex-wrap:nowrap;overflow-x:auto;pointer-events:auto;padding:3px}
+  #rooms button{flex:none;min-width:0}
+}
+@media (max-height:500px){
+  header,footer{padding:10px 16px}
+  h1{font-size:20px}
+  #rooms{margin-top:6px}
+  footer p{display:none}
+  footer{justify-content:end}
+}
 @media (max-width:600px){
   footer{flex-direction:column;align-items:flex-start}
   footer p{max-width:none}
@@ -34,15 +49,19 @@ button:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #ffc
 </style>
 <main id="tour">
   <canvas tabindex="0" aria-label="Panorama da sala. Use as setas para girar e mais ou menos para alterar o zoom."></canvas>
-  <header><span>Elegance Alumínio</span><h1>Sala 360°</h1>
+  <header><span>Elegance Alumínio</span><a class="back" href="../index.html">← Voltar ao site</a><h1>Sala 360°</h1>
     <nav id="rooms" aria-label="Ambiente"></nav>
   </header>
+  <img id="fallback" alt="" hidden>
+  <noscript><p style="position:absolute;inset:50% 16px auto;text-align:center">Ative o JavaScript para girar o ambiente ou <a href="sala-foto.webp">veja a foto da sala</a>.</p><style>#status{display:none}</style></noscript>
   <p id="status" role="status">Carregando panorama…</p>
   <button id="marker" type="button" hidden aria-label="Estante Evidence" aria-expanded="false" aria-controls="label">+</button>
   <span id="label" role="status" hidden>Estante Evidence</span>
   <footer>
     <p>Arraste para olhar. Use a roda do mouse ou a pinça para aproximar.</p>
     <nav aria-label="Visualização">
+      <button id="zoom-out" type="button" aria-label="Afastar">−</button>
+      <button id="zoom-in" type="button" aria-label="Aproximar">+</button>
       <a id="photo" href="sala-foto.webp">Ver foto</a>
       <a id="textures" href="texturas.webp">Ver texturas</a>
       <button id="fullscreen" type="button">Tela cheia</button>
@@ -127,7 +146,12 @@ function setRoom(name) {
   document.title = room.name + ' 360° | Elegance Alumínio';
   title.textContent = room.name + ' 360°';
   canvas.setAttribute('aria-label', 'Panorama ' + room.article + '. Use as setas para girar e mais ou menos para alterar o zoom.');
-  for (const button of roomButtons) button.setAttribute('aria-pressed', String(button.dataset.room === name));
+  for (const button of roomButtons) {
+    const active = button.dataset.room === name;
+    button.setAttribute('aria-pressed', String(active));
+    // Na faixa do celular, traz o ambiente atual para dentro da tela.
+    if (active) roomsNav.scrollLeft = button.offsetLeft - roomsNav.offsetLeft - (roomsNav.clientWidth - button.offsetWidth)/2;
+  }
   marker.setAttribute('aria-label', room.product.name);
   marker.setAttribute('aria-expanded', 'false');
   marker.textContent = '+';
@@ -331,6 +355,14 @@ function start() {
     else return;
     event.preventDefault();
   });
+  document.querySelector('#zoom-in').addEventListener('click',() => zoom(.82));
+  document.querySelector('#zoom-out').addEventListener('click',() => zoom(1.22));
+  canvas.addEventListener('webglcontextlost',event => {
+    event.preventDefault();
+    showPhotos();
+    loadPanorama();
+  });
+  canvas.addEventListener('webglcontextrestored',() => location.reload());
   marker.addEventListener('click',() => {
     open = !open;
     marker.setAttribute('aria-expanded',String(open));
@@ -339,6 +371,24 @@ function start() {
   });
   new ResizeObserver(() => draw()).observe(canvas);
   setRoom(current);
+}
+
+// Sem WebGL o passeio continua pelos botões, mostrando a foto de cada ambiente.
+function showPhotos() {
+  const photo = document.querySelector('#fallback');
+  canvas.hidden = true;
+  for (const id of ['zoom-in','zoom-out']) document.querySelector('#'+id).hidden = true;
+  ready = false;
+  draw = () => {};
+  marker.hidden = label.hidden = true;
+  for (const exit of exits) exit.element.hidden = true;
+  loadPanorama = () => {
+    photo.src = current + '-foto.webp';
+    photo.alt = 'Foto ' + rooms[current].article;
+    photo.hidden = false;
+    status.textContent = 'Panorama indisponível neste navegador. Mostrando a foto do ambiente.';
+    status.hidden = false;
+  };
 }
 
 fullscreen.addEventListener('click',async () => {
@@ -354,6 +404,6 @@ document.addEventListener('fullscreenchange',() => {
   fullscreen.textContent = document.fullscreenElement ? 'Sair da tela cheia' : 'Tela cheia';
 });
 try { start(); }
-catch (error) { console.error(error); status.textContent = 'Panorama indisponível neste navegador.'; }
+catch (error) { console.error(error); showPhotos(); setRoom(current); }
 </script>
 </html>
